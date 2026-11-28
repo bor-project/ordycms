@@ -46,7 +46,7 @@
         "killOnServerStop": true,
         "config": {
           "name": "Client browser",
-          "type": "msedge",
+          "type": "chrome",
           "request": "launch",
           "url": "http://localhost:5173",
           "webRoot": "${workspaceFolder}/src/client",
@@ -54,9 +54,8 @@
           "cascadeTerminateToConfigurations": [
             "Client"
           ],
-          "runtimeArgs": [
-            "--remote-debugging-port=0"
-          ]
+          "userDataDir": "${workspaceFolder}/.local/chrome-debug",
+          "cleanUp": "wholeBrowser"
         }
       },
       "presentation": {

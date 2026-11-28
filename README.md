@@ -106,10 +106,10 @@ Vite направляет `/api` на `http://localhost:5100`. Публичны�
 | Конфигурация | Запуск |
 | --- | --- |
 | `Server` | Сборка Debug и отладка API на `http://localhost:5100` |
-| `Client` | Vite и отладка React/TypeScript в Edge на `http://localhost:5173` |
+| `Client` | Vite и отладка React/TypeScript в Chrome на `http://localhost:5173` |
 | `Server and client` | Одновременная отладка сервера и клиента |
 
-Остановка отладки клиента завершает Vite и браузер. В общей конфигурации остановка одной из сессий завершает обе. Профиль API `http` задаёт окружение `Development`; подключение к PostgreSQL берётся из User Secrets, настроенных в разделе «Запуск». Если VS Code унаследовал `ConnectionStrings__Content`, используется значение этой переменной. Миграции применяются отдельной командой с `ConnectionStrings__Content` в окружении терминала.
+Для отладки клиента нужен установленный Chrome. Браузер использует отдельный профиль `.local/chrome-debug`, который исключён из Git. Остановка отладки клиента завершает Vite и браузер. В общей конфигурации остановка одной из сессий завершает обе. Профиль API `http` задаёт окружение `Development`; подключение к PostgreSQL берётся из User Secrets, настроенных в разделе «Запуск». Если VS Code унаследовал `ConnectionStrings__Content`, используется значение этой переменной. Миграции применяются отдельной командой с `ConnectionStrings__Content` в окружении терминала.
 
 ## Database-first
 
