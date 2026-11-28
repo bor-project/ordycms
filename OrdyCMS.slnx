@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/OrdyCMS.Api/OrdyCMS.Api.csproj" />
+  <Project Path="src/OrdyCMS.Content.Persistence/OrdyCMS.Content.Persistence.csproj" />
+  <Project Path="src/OrdyCMS.Content.Migrator/OrdyCMS.Content.Migrator.csproj" />
+  <Project Path="tests/OrdyCMS.Content.IntegrationTests/OrdyCMS.Content.IntegrationTests.csproj" />
+</Solution>
