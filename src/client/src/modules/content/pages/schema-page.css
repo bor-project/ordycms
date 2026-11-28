@@ -1,0 +1,7 @@
+.schema-detail .content-detail-heading h2 { overflow-wrap: anywhere; }
+.schema-code-label { display: grid; gap: 8px; margin: 20px 0; max-width: 360px; font-size: 12px; font-weight: 600; color: #52665a; }
+.schema-code-label input { background: white; font-weight: 450; }
+.schema-code-label input:read-only { background: #f7f9f7; color: #617266; }
+.schema-edit-form > .content-field-error { margin-top: -11px; }
+.schema-workspace-layout .content-material-copy strong { font-size: 12px; }
+@media (max-width: 560px) { .schema-code-label { max-width: none; } }

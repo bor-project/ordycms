@@ -1,0 +1,146 @@
+# Content module
+
+`OrdyCMS.Content` provides `IContentReader`, `IContentWriter`, `ISchemaReader`, and `ISchemaWriter` through `AddContentModule`. Contracts contain DTOs and JSON input values, without EF entities or HTTP types. The ASP.NET Core adapter lives in `OrdyCMS.Api/Content`; register it with `AddContentApi`, `UseContentApiLimits`, and `MapContentApi`. PostgreSQL remains the normalized append-only store; the API does not persist JSON documents.
+
+## Reading
+
+| Method | Path | Result |
+| --- | --- | --- |
+| GET | `/api/content/schema-catalog` | Scalar and compound kinds, constraint argument kinds and applicability, and schema limits |
+| GET | `/api/content/models?after=0&limit=50` | Schema identities with latest and active versions |
+| GET | `/api/content/models/{publicId}` | One schema identity with latest version, active version, and activation sequence |
+| GET | `/api/content/models/{publicId}/versions?before=5&limit=50` | Versions of one schema, newest first |
+| GET | `/api/content/models/{publicId}/versions/{version}` | Exact schema selected by its public identity and logical version |
+| GET | `/api/content/model-versions/{id}` | Exact types, properties, constraints, and enumeration options |
+| GET | `/api/content/items?after=0&limit=50` | Content identities with latest and active versions |
+| GET | `/api/content/items/{publicId}` | One identity with current latest and active version metadata |
+| GET | `/api/content/items/{publicId}/revisions?before=5&limit=50` | Content history, newest first |
+| GET | `/api/content/items/{publicId}/revisions/{version}` | Exact schema, root type, root value, and creation time |
+| GET | `/api/content/items/{publicId}/values?ids=101,102` | Flat batch of values with child references |
+
+Identity and version numbers are JSON strings. Integer and decimal literal values are strings; booleans remain booleans. Timestamps use UTC, UUIDs use the dashed format, and binary values use Base64. This preserves integer and decimal precision in React, TypeScript, and mobile clients.
+
+List responses contain `items` and nullable `nextCursor`. Use `after` for ascending identity lists and `before` for descending version lists. An omitted cursor starts the list. `activeSequence` includes deselection events, so an active version can be null even when its sequence is nonzero.
+
+A revision response includes `rootValueId`. Read that node, then request its referenced children in batches. Each object member contains its property definition, code, and value identifier; each array member contains its position and value identifier. A batch returns values in requested identifier order. Duplicate, empty, or oversized batches are rejected. Missing values and values belonging to another content item return 404 for the whole batch.
+
+## Creating and editing schemas
+
+The catalog exposes nine kinds: `text`, `integer`, `decimal`, `boolean`, `timestamp`, `uuid`, `binary`, `object`, and `array`. It also exposes the eight built-in constraints with their argument kinds and applicable value kinds. Use the catalog rather than inferring a constraint's argument type from the JSON value.
+
+| Method | Path | Operation |
+| --- | --- | --- |
+| POST | `/api/content/models` | Create a model identity and its first immutable schema version |
+| POST | `/api/content/models/{publicId}/versions` | Create a schema version from a selected base snapshot |
+| POST | `/api/content/models/{publicId}/activations` | Select or deselect an active version independently |
+
+```http
+POST /api/content/models
+Content-Type: application/json
+
+{
+  "code": "website",
+  "types": [
+    {
+      "code": "title",
+      "kind": "text",
+      "constraints": [
+        { "code": "min_length", "value": "1" },
+        { "code": "max_length", "value": "120" }
+      ]
+    },
+    {
+      "code": "page",
+      "kind": "object",
+      "properties": [
+        { "code": "title", "valueTypeCode": "title", "isRequired": true }
+      ]
+    }
+  ]
+}
+```
+
+Model, type, and property codes match `^[a-z][a-z0-9_]*$` and contain at most 128 characters. A model code is unique and immutable. Type codes are unique within a snapshot; property codes are unique within their owner type. Input references use these codes. Responses contain the exact stored definition identifiers.
+
+Only object types define `properties`; each property selects a `valueTypeCode` and can have its own `constraints`. An array type requires `itemTypeCode`. Every referenced type must be included in the submitted snapshot. Scalar types can define `enumeration` as an ordered array of direct scalar values. Omit it or use null to disable the enumeration; an empty enumeration is rejected. Enumeration values must be distinct under their scalar type's equality rules. Constraint arguments use `value`, with the kind supplied by the catalog. Explicit null scalar values are rejected.
+
+To revise a schema, POST `{ "baseVersion": "1", "expectedLatestVersion": "2", "types": [...] }` to its versions endpoint. `types` contains the complete desired snapshot, including unchanged types. The writer compares each type's own definition with the selected base. It reuses unchanged type and literal identifiers, then creates changed types and every ancestor whose exact dependency changes. Recursive type graphs are supported; an affected strongly connected group is rebuilt with references to the new group. Unrelated subgraphs retain their identifiers. Property and rule order do not cause copies; enumeration order is part of the definition.
+
+The base can be older than the latest version. An unchanged historical snapshot creates a new version that shares all its original type definitions. Reuse is selected from that base snapshot. The transaction acquires the model's advisory lock before checking `expectedLatestVersion`; concurrent edits produce one committed version and a 409 for a stale request. There is no automatic merge. Invalid definitions roll back the entire new version, including newly created model identities.
+
+Successful create and revise operations return 201, the full schema DTO, and its Location. They do not activate the schema. Existing content retains its exact model version and type identifiers after schema edits or activation changes; this API does not migrate content to a different schema.
+
+## Creating content
+
+Choose an existing model version and a root type from its schema response, then submit:
+
+```http
+POST /api/content/items
+Content-Type: application/json
+
+{
+  "modelVersionId": "1",
+  "typeDefinitionId": "10",
+  "root": {
+    "properties": {
+      "title": { "value": "First page" },
+      "body": { "items": [] }
+    }
+  }
+}
+```
+
+The identifiers and properties in this example must match the selected schema. A scalar input contains `value`; an object contains `properties`; an array contains `items`. Child types are inferred from the schema. Integer and decimal inputs accept an exact JSON number or a numeric string. Explicit null content is not supported. `reuseValueId` selects an existing value of the same content item and exact expected type instead of describing a new value.
+
+A successful write returns 201, a revision DTO, and its Location. The new item is not activated automatically.
+
+## Editing a branch
+
+```http
+POST /api/content/items/{publicId}/revisions
+Content-Type: application/json
+
+{
+  "baseVersion": "2",
+  "expectedLatestVersion": "3",
+  "changes": [
+    { "path": "/body/0/title", "value": { "value": "Updated title" } }
+  ]
+}
+```
+
+`baseVersion` chooses the tree to edit; `expectedLatestVersion` protects against concurrent edits. A stale latest version returns 409. The base keeps its exact model version and root type.
+
+Paths use JSON Pointer escaping and address existing object properties or array positions. Empty path replaces the root. Changes must be distinct and must not overlap by ancestor and descendant. The service builds all changes before saving, creates each affected ancestor once, and reuses unchanged node identifiers. References shared through another path keep their original values.
+
+To change an object's shape or an array's length, replace that parent and supply `reuseValueId` inputs for children that should remain shared. An empty `changes` array creates a revision that references the base root without copying any values. This also restores historical content while preserving newer revisions.
+
+## Selecting active versions
+
+```http
+POST /api/content/items/{publicId}/activations
+Content-Type: application/json
+
+{ "version": "2", "expectedSequence": "0" }
+```
+
+Use `/api/content/models/{publicId}/activations` for a schema. `expectedSequence` is `"0"` before the first choice and otherwise matches `activeSequence` from the identity list. A stale sequence returns 409. A null version records deselection. These operations append history entries; no prior row is modified.
+
+## Validation and limits
+
+Handled request errors use Problem Details: 400 for invalid input or schema violations, 404 for missing resources, 409 for conflicting expected versions or sequences, and 413 for an oversized HTTP body. Failed writes roll back the complete transaction. PostgreSQL constraints remain authoritative for required properties, enumerations, scalar payloads, array positions, and custom constraint arguments.
+
+`ContentOptions` configures input limits. Defaults are 1,000 assembled nodes and child references, depth 64, 100 replacements, 100 values per batch, 100 rows per page, 1,048,576 UTF-16 code units per text value, one MiB per binary value, and a two-MiB HTTP request body. Shared subtrees are not expanded while editing. The configurable depth limit cannot exceed 256. API configuration can override these values under the `Content` section. Cancellation flows through database operations.
+
+Schema defaults are 128 types, 128 properties per type, 128 values per enumeration, 2,048 total elements, and 4,096 UTF-16 code units per pattern. Total elements count types, properties, type and property constraints, and enumeration entries. The catalog returns the configured schema limits. Length and item-count arguments are nonnegative integers; `multiple_of` requires a positive decimal. Patterns use PostgreSQL regular-expression syntax and are validated by PostgreSQL. Numeric scalar limits are signed 64-bit integers and values exactly representable by .NET `decimal`; timestamps require an explicit timezone and finite microsecond precision.
+
+## Verification
+
+Use a disposable PostgreSQL database initialized by the current initial migration. Set `ORDYCMS_TEST_CONNECTION`, then run:
+
+```shell
+dotnet run --project src/server/tests/OrdyCMS.Content.Api.IntegrationTests
+dotnet run --project src/server/tests/OrdyCMS.Schema.Api.IntegrationTests
+```
+
+Each executable starts a local in-process HTTP server and checks the real endpoints against PostgreSQL. Content checks cover EF writes, normalized storage, sharing, history, conflicts, and rollback. Schema checks cover all nine kinds, rules and enumerations, recursive sharing, historical restoration, literal reuse, concurrent creation and revision, rollback, pinned content, and bounded performance fixtures. They leave committed fixtures in the disposable database.

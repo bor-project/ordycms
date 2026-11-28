@@ -1,0 +1,47 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "server:build",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "${workspaceFolder}/src/server/OrdyCMS.Api/OrdyCMS.Api.csproj",
+        "--configuration",
+        "Debug",
+        "/property:GenerateFullPaths=true",
+        "/consoleloggerparameters:NoSummary"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": "$msCompile",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    },
+    {
+      "label": "client:restore",
+      "type": "shell",
+      "command": "npm",
+      "windows": {
+        "command": "${env:ProgramFiles}/nodejs/npm.cmd",
+        "options": {
+          "cwd": "${workspaceFolder}/src/client",
+          "env": {
+            "PATH": "${env:ProgramFiles}/nodejs;${env:PATH}"
+          }
+        }
+      },
+      "args": [
+        "ci"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}/src/client"
+      },
+      "problemMatcher": []
+    }
+  ]
+}

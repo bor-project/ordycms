@@ -17,3 +17,8 @@ artifacts/
 **/appsettings.Local.json
 **/appsettings.*.Local.json
 *.log
+!.vscode/
+.vscode/*
+!.vscode/launch.json
+!.vscode/tasks.json
+!.vscode/extensions.json

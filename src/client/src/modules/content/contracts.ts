@@ -1,0 +1,32 @@
+export type Id = string
+export type ScalarKind = 'text' | 'integer' | 'decimal' | 'boolean' | 'timestamp' | 'uuid' | 'binary'
+export type ValueKind = ScalarKind | 'object' | 'array'
+export type ScalarValue = string | boolean
+
+export interface ContentPageDto<T> { items: T[]; nextCursor: string | null }
+export interface ModelSummaryDto { id: Id; publicId: string; code: string; latestVersion: string | null; activeVersion: string | null; activeSequence: string }
+export interface ModelVersionDto { id: Id; version: string; createdAt: string }
+export interface ModelSchemaDto { id: Id; modelPublicId: string; version: string; types: TypeSchemaDto[] }
+export interface TypeSchemaDto { id: Id; code: string; kind: ValueKind; properties: PropertySchemaDto[]; itemTypeId: Id | null; constraints: ConstraintDto[]; enumeration: LiteralDto[] | null }
+export interface PropertySchemaDto { id: Id; code: string; typeDefinitionId: Id; isRequired: boolean; constraints: ConstraintDto[] }
+export interface ConstraintDto { code: string; argument: LiteralDto }
+export interface LiteralDto { kind: ScalarKind; value: ScalarValue }
+export interface ContentItemDto { id: Id; publicId: string; latestVersion: string | null; activeVersion: string | null; activeSequence: string }
+export interface ContentRevisionDto { id: Id; contentPublicId: string; version: string; modelVersionId: Id; typeDefinitionId: Id; rootValueId: Id; createdAt: string }
+export interface ContentValueDto { id: Id; typeDefinitionId: Id; literal: LiteralDto | null; properties: ObjectMemberDto[]; items: ArrayItemDto[] }
+export interface ObjectMemberDto { propertyDefinitionId: Id; code: string; valueId: Id }
+export interface ArrayItemDto { position: number; valueId: Id }
+export interface ContentValueInput { value?: ScalarValue; properties?: Record<string, ContentValueInput>; items?: ContentValueInput[]; reuseValueId?: Id }
+export interface CreateContentRequest { modelVersionId: Id; typeDefinitionId: Id; root: ContentValueInput }
+export interface ContentReplacement { path: string; value: ContentValueInput }
+export interface CreateRevisionRequest { baseVersion: string; expectedLatestVersion: string; changes: ContentReplacement[] }
+export interface ActivationRequest { version: string | null; expectedSequence: string }
+export interface ActivationDto { id: Id; sequence: string; version: string | null; createdAt: string }
+export interface ProblemDetails { status?: number; title?: string; detail?: string }
+
+interface DraftBase { typeId: Id; sourceId?: Id; origin?: DraftNode }
+export interface ScalarDraft extends DraftBase { kind: ScalarKind; value: ScalarValue }
+export interface ObjectDraft extends DraftBase { kind: 'object'; properties: Readonly<Record<string, DraftNode>> }
+export interface ArrayDraft extends DraftBase { kind: 'array'; items: readonly DraftNode[] }
+export type DraftNode = ScalarDraft | ObjectDraft | ArrayDraft
+export interface DraftIssue { path: string; message: string }

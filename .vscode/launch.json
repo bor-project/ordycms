@@ -1,0 +1,87 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Server",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "server:build",
+      "program": "${workspaceFolder}/src/server/OrdyCMS.Api/bin/Debug/net11.0/OrdyCMS.Api.dll",
+      "cwd": "${workspaceFolder}/src/server/OrdyCMS.Api",
+      "launchSettingsProfile": "http",
+      "console": "internalConsole",
+      "stopAtEntry": false,
+      "justMyCode": true,
+      "presentation": {
+        "order": 1
+      }
+    },
+    {
+      "name": "Client",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/src/client/node_modules/vite/bin/vite.js",
+      "cwd": "${workspaceFolder}/src/client",
+      "args": [
+        "--host",
+        "localhost",
+        "--port",
+        "5173",
+        "--strictPort",
+        "--clearScreen",
+        "false"
+      ],
+      "console": "internalConsole",
+      "outputCapture": "std",
+      "env": {
+        "NO_COLOR": "1"
+      },
+      "skipFiles": [
+        "<node_internals>/**",
+        "${workspaceFolder}/src/client/node_modules/**"
+      ],
+      "serverReadyAction": {
+        "pattern": "Local:\\s+(https?://\\S+)",
+        "action": "startDebugging",
+        "killOnServerStop": true,
+        "config": {
+          "name": "Client browser",
+          "type": "msedge",
+          "request": "launch",
+          "url": "http://localhost:5173",
+          "webRoot": "${workspaceFolder}/src/client",
+          "sourceMaps": true,
+          "cascadeTerminateToConfigurations": [
+            "Client"
+          ],
+          "runtimeArgs": [
+            "--remote-debugging-port=0"
+          ]
+        }
+      },
+      "presentation": {
+        "order": 2
+      },
+      "windows": {
+        "runtimeExecutable": "${env:ProgramFiles}/nodejs/node.exe",
+        "env": {
+          "NO_COLOR": "1",
+          "PATH": "${env:ProgramFiles}/nodejs;${env:PATH}"
+        }
+      }
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Server and client",
+      "configurations": [
+        "Server",
+        "Client"
+      ],
+      "stopAll": true,
+      "presentation": {
+        "order": 3
+      }
+    }
+  ]
+}

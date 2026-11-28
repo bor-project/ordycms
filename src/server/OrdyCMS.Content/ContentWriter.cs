@@ -1,0 +1,174 @@
+using System.Diagnostics.CodeAnalysis;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using OrdyCMS.Content.Contracts;
+using OrdyCMS.Data.Context;
+using OrdyCMS.Data.Entity;
+
+namespace OrdyCMS.Content;
+
+internal sealed class ContentWriter : IContentWriter
+{
+    private readonly IDbContextFactory<ContentDbContext> _factory;
+    private readonly ContentOptions _options;
+
+    /// <summary>
+    /// ctor
+    /// </summary>
+    public ContentWriter(IDbContextFactory<ContentDbContext> factory, IOptions<ContentOptions> options)
+    {
+        _factory = factory;
+        _options = options.Value;
+    }
+
+    public async Task<ContentRevisionDto> CreateAsync(CreateContentRequest request, CancellationToken cancellationToken)
+    {
+        Require(request is not null && request.Root is not null, "A content root is required.");
+        var modelId = ContentIdentifiers.Positive(request.ModelVersionId, nameof(request.ModelVersionId));
+        var typeId = ContentIdentifiers.Positive(request.TypeDefinitionId, nameof(request.TypeDefinitionId));
+        await using var database = await _factory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (!await database.ModelVersions.AsNoTracking().AnyAsync(model => model.Id == modelId, cancellationToken).ConfigureAwait(false))
+        {
+            throw new ContentRequestException(ContentError.NotFound, "The model version does not exist.");
+        }
+
+        var item = new ContentItem();
+        var revision = new ContentRevision { ContentItem = item, ModelVersionId = modelId, TypeDefinitionId = typeId };
+        var builder = new ContentGraphBuilder(database, revision, 0, _options);
+        var value = await builder.BuildAsync(request.Root, typeId, 0, cancellationToken).ConfigureAwait(false);
+        var root = AddRoot(database, revision, value);
+        await database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return Describe(revision, item.PublicId, root.RootValueId);
+    }
+
+    public async Task<ContentRevisionDto> ReviseAsync(Guid publicId, CreateRevisionRequest request, CancellationToken cancellationToken)
+    {
+        Require(request is not null, "A revision request is required.");
+        var baseVersion = ContentIdentifiers.Positive(request.BaseVersion, nameof(request.BaseVersion));
+        var expectedLatest = ContentIdentifiers.Positive(request.ExpectedLatestVersion, nameof(request.ExpectedLatestVersion));
+        var replacements = ContentReplacementTree.Create(request.Changes, _options);
+        await using var database = await _factory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var itemId = await database.ContentItems.AsNoTracking().Where(item => item.PublicId == publicId)
+            .Select(item => (long?)item.Id).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
+            ?? throw new ContentRequestException(ContentError.NotFound, "The content item does not exist.");
+        await LockAsync(database, -itemId, cancellationToken).ConfigureAwait(false);
+        var latest = await database.ContentRevisions.AsNoTracking().Where(revision => revision.ContentItemId == itemId)
+            .MaxAsync(revision => (long?)revision.Version, cancellationToken).ConfigureAwait(false) ?? 0;
+        if (latest != expectedLatest)
+        {
+            throw new ContentRequestException(ContentError.Conflict, "The latest content version has changed.");
+        }
+        var basis = await database.ContentRoots.AsNoTracking()
+            .Where(root => root.ContentRevision.ContentItemId == itemId && root.ContentRevision.Version == baseVersion)
+            .Select(root => new RevisionBasis(root.ContentRevision.ModelVersionId, root.ContentRevision.TypeDefinitionId, root.RootValueId))
+            .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
+            ?? throw new ContentRequestException(ContentError.NotFound, "The base content version does not exist.");
+        var revision = new ContentRevision { ContentItemId = itemId, ModelVersionId = basis.ModelVersionId, TypeDefinitionId = basis.TypeDefinitionId };
+        var builder = new ContentGraphBuilder(database, revision, itemId, _options);
+        var value = request.Changes.Count == 0
+            ? ContentGraphValue.Existing(basis.RootValueId)
+            : await builder.ReplaceAsync(basis.RootValueId, replacements, 0, cancellationToken).ConfigureAwait(false);
+        var root = AddRoot(database, revision, value);
+        await database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return Describe(revision, publicId, root.RootValueId);
+    }
+
+    public async Task<ActivationDto> ActivateContentAsync(Guid publicId, ActivationRequest request, CancellationToken cancellationToken)
+    {
+        Require(request is not null, "An activation request is required.");
+        var expected = ContentIdentifiers.NonNegative(request.ExpectedSequence, nameof(request.ExpectedSequence));
+        var version = request.Version is null ? default(long?) : ContentIdentifiers.Positive(request.Version, nameof(request.Version));
+        await using var database = await _factory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var itemId = await database.ContentItems.AsNoTracking().Where(item => item.PublicId == publicId)
+            .Select(item => (long?)item.Id).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
+            ?? throw new ContentRequestException(ContentError.NotFound, "The content item does not exist.");
+        await LockAsync(database, -itemId, cancellationToken).ConfigureAwait(false);
+        var sequence = await database.ContentActivations.AsNoTracking().Where(activation => activation.ContentItemId == itemId)
+            .MaxAsync(activation => (long?)activation.Sequence, cancellationToken).ConfigureAwait(false) ?? 0;
+        if (sequence != expected)
+        {
+            throw new ContentRequestException(ContentError.Conflict, "The content selection has changed.");
+        }
+        var targetId = version is null ? default(long?) : await database.ContentRevisions.AsNoTracking()
+            .Where(revision => revision.ContentItemId == itemId && revision.Version == version)
+            .Select(revision => (long?)revision.Id).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
+            ?? throw new ContentRequestException(ContentError.NotFound, "The content version does not exist.");
+        var activation = new ContentActivation { ContentItemId = itemId, ContentRevisionId = targetId };
+        database.ContentActivations.Add(activation);
+        await database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new ActivationDto(ContentIdentifiers.Format(activation.Id), ContentIdentifiers.Format(activation.Sequence),
+            version is null ? null : ContentIdentifiers.Format(version.Value), activation.CreatedAt);
+    }
+
+    public async Task<ActivationDto> ActivateModelAsync(Guid publicId, ActivationRequest request, CancellationToken cancellationToken)
+    {
+        Require(request is not null, "An activation request is required.");
+        var expected = ContentIdentifiers.NonNegative(request.ExpectedSequence, nameof(request.ExpectedSequence));
+        var version = request.Version is null ? default(long?) : ContentIdentifiers.Positive(request.Version, nameof(request.Version));
+        await using var database = await _factory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var modelId = await database.ModelDefinitions.AsNoTracking().Where(model => model.PublicId == publicId)
+            .Select(model => (long?)model.Id).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
+            ?? throw new ContentRequestException(ContentError.NotFound, "The model does not exist.");
+        await LockAsync(database, modelId, cancellationToken).ConfigureAwait(false);
+        var sequence = await database.ModelActivations.AsNoTracking().Where(activation => activation.ModelDefinitionId == modelId)
+            .MaxAsync(activation => (long?)activation.Sequence, cancellationToken).ConfigureAwait(false) ?? 0;
+        if (sequence != expected)
+        {
+            throw new ContentRequestException(ContentError.Conflict, "The model selection has changed.");
+        }
+        var targetId = version is null ? default(long?) : await database.ModelVersions.AsNoTracking()
+            .Where(model => model.ModelDefinitionId == modelId && model.Version == version)
+            .Select(model => (long?)model.Id).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
+            ?? throw new ContentRequestException(ContentError.NotFound, "The model version does not exist.");
+        var activation = new ModelActivation { ModelDefinitionId = modelId, ModelVersionId = targetId };
+        database.ModelActivations.Add(activation);
+        await database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new ActivationDto(ContentIdentifiers.Format(activation.Id), ContentIdentifiers.Format(activation.Sequence),
+            version is null ? null : ContentIdentifiers.Format(version.Value), activation.CreatedAt);
+    }
+
+    private static async Task LockAsync(ContentDbContext database, long key, CancellationToken cancellationToken)
+    {
+        await database.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({key})", cancellationToken).ConfigureAwait(false);
+    }
+
+    private static ContentRoot AddRoot(ContentDbContext database, ContentRevision revision, ContentGraphValue value)
+    {
+        var root = new ContentRoot { ContentRevision = revision };
+        if (value.Node is not null)
+        {
+            root.RootValue = value.Node;
+        }
+        else
+        {
+            root.RootValueId = value.Id;
+        }
+        database.ContentRoots.Add(root);
+        return root;
+    }
+
+    private static ContentRevisionDto Describe(ContentRevision revision, Guid publicId, long rootId)
+    {
+        return new ContentRevisionDto(ContentIdentifiers.Format(revision.Id), publicId, ContentIdentifiers.Format(revision.Version),
+            ContentIdentifiers.Format(revision.ModelVersionId), ContentIdentifiers.Format(revision.TypeDefinitionId),
+            ContentIdentifiers.Format(rootId), revision.CreatedAt);
+    }
+
+    private static void Require([DoesNotReturnIf(false)] bool condition, string message)
+    {
+        if (!condition)
+        {
+            throw new ContentRequestException(ContentError.InvalidRequest, message);
+        }
+    }
+
+    private sealed record RevisionBasis(long ModelVersionId, long TypeDefinitionId, long RootValueId);
+}

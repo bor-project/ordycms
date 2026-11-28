@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../OrdyCMS.Data/OrdyCMS.Data.csproj" />
+  </ItemGroup>
+</Project>
