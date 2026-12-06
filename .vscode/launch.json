@@ -67,19 +67,30 @@
           "NO_COLOR": "1",
           "PATH": "${env:ProgramFiles}/nodejs;${env:PATH}"
         }
-      }
-    }
-  ],
-  "compounds": [
+      },
+      "cascadeTerminateToConfigurations": [
+        "Server and client"
+      ]
+    },
     {
       "name": "Server and client",
-      "configurations": [
-        "Server",
-        "Client"
-      ],
-      "stopAll": true,
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "server:build",
+      "program": "${workspaceFolder}/src/server/OrdyCMS.Api/bin/Debug/net11.0/OrdyCMS.Api.dll",
+      "cwd": "${workspaceFolder}/src/server/OrdyCMS.Api",
+      "launchSettingsProfile": "http",
+      "console": "internalConsole",
+      "stopAtEntry": false,
+      "justMyCode": true,
       "presentation": {
         "order": 3
+      },
+      "serverReadyAction": {
+        "pattern": "Now listening on:\\s+(https?://\\S+)",
+        "action": "startDebugging",
+        "name": "Client",
+        "killOnServerStop": true
       }
     }
   ]

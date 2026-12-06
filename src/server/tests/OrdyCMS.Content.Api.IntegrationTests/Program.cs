@@ -17,6 +17,12 @@ using OrdyCMS.Data;
 using OrdyCMS.Data.Context;
 using OrdyCMS.Data.Entity;
 
+if (args is ["--request-cancellation"])
+{
+    await RequestCancellationTests.RunAsync().ConfigureAwait(false);
+    return;
+}
+
 var connectionString = Environment.GetEnvironmentVariable("ORDYCMS_TEST_CONNECTION")
     ?? throw new InvalidOperationException("ORDYCMS_TEST_CONNECTION is required.");
 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));

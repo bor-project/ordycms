@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using OrdyCMS.Api.Health;
+using OrdyCMS.Api.Http;
 using OrdyCMS.Api.Content;
 using OrdyCMS.Content;
 using OrdyCMS.Data;
@@ -28,6 +29,7 @@ try
     var app = builder.Build();
     app.UseSerilogRequestLogging();
     app.UseExceptionHandler();
+    app.UseMiddleware<RequestCancellationMiddleware>();
     app.UseContentApiLimits();
     app.MapContentApi();
     app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false });
