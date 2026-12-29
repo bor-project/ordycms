@@ -98,7 +98,8 @@ internal sealed class FormCompiler
                     Check(added, "Каждое поле можно разместить на форме только один раз.");
                     if (field.AreaType is not null)
                     {
-                        var valid = form.Role == "document" && field.Editor is null && _areas.ContainsKey(field.AreaType)
+                        var valid = form.Role == "document" && field.Editor is null && field.FieldRef is null
+                            && _areas.ContainsKey(field.AreaType)
                             && !properties.ContainsKey(field.Code);
                         Check(valid, "Выберите существующий тип области и уникальный код поля документа.");
                         continue;

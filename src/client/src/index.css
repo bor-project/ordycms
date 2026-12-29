@@ -39,7 +39,7 @@ button:disabled {
 }
 
 .app-shell {
-  --sidebar-width: 244px;
+  --sidebar-width: 190px;
   min-height: 100dvh;
 }
 
@@ -74,10 +74,10 @@ button:disabled {
 
 .sidebar-brand-row {
   display: flex;
-  min-height: 98px;
+  min-height: 68px;
   align-items: center;
   justify-content: space-between;
-  padding: 0 25px;
+  padding: 0 18px;
 }
 
 .sidebar-brand {
@@ -112,24 +112,20 @@ button:disabled {
   flex: 1;
   overflow-x: hidden;
   overflow-y: auto;
-  padding: 12px 15px;
+  padding: 10px;
 }
 
 .navigation-group + .navigation-group {
-  margin-top: 29px;
+  margin-top: 4px;
 }
 
-.navigation-group-title {
-  margin: 0 11px 10px;
-  color: #626f66;
-  font-size: 10px;
-  font-weight: 650;
-  letter-spacing: 1.05px;
-  line-height: 18px;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
+.navigation-item { width: 100%; }
+.navigation-item:disabled { opacity: .68; background: transparent; }
+.navigation-list[hidden] { display: none; }
+.nav-arrow { width: 15px; height: 15px; margin-left: auto; }
+.nav-toggle[aria-expanded=true] .nav-arrow { transform: rotate(90deg); }
+#content-navigation { gap: 1px; }
+#content-navigation .navigation-item { min-height: 36px; padding: 7px 8px 7px 42px; }
 .navigation-list {
   display: grid;
   gap: 4px;
@@ -222,7 +218,7 @@ button:disabled {
   z-index: 10;
   top: 0;
   display: flex;
-  min-height: 98px;
+  min-height: 68px;
   align-items: center;
   gap: 15px;
   border-bottom: 1px solid var(--color-border);
@@ -235,8 +231,8 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #657269;
-  font-size: 10px;
+  color: #526459;
+  font-size: 13px;
   font-weight: 450;
   line-height: 17px;
 }
@@ -251,13 +247,6 @@ button:disabled {
   color: #6a786e;
 }
 
-.header-title {
-  margin: 3px 0 0;
-  font-size: 21px;
-  font-weight: 600;
-  letter-spacing: -.65px;
-  line-height: 29px;
-}
 
 .page-outlet {
   width: 100%;
@@ -400,13 +389,6 @@ button:disabled {
     display: none;
   }
 
-  .app-shell[data-collapsed='true'] .navigation-group-title {
-    height: 18px;
-    overflow: hidden;
-    margin: 0 0 10px;
-    color: transparent;
-    font-size: 0;
-  }
 
   .app-shell[data-collapsed='true'] .sidebar-navigation {
     padding-right: 11px;
@@ -471,9 +453,6 @@ button:disabled {
     padding: 15px 18px 15px 12px;
   }
 
-  .header-title {
-    font-size: 20px;
-  }
 
   .page-outlet {
     padding: 24px 20px 36px;

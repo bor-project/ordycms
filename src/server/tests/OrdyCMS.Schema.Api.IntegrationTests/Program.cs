@@ -149,6 +149,11 @@ try
     Console.WriteLine("PASS: concurrent revisions and duplicate-code creation commit one winner and return one HTTP 409.");
     var designer = new DesignerScenarios(client, token);
     await designer.RunAsync().ConfigureAwait(false);
+    await FieldDefinitionScenarios.RunAsync(client, token).ConfigureAwait(false);
+    await designer.RunWidgetCatalogAsync().ConfigureAwait(false);
+    await designer.RunWidgetConditionsAsync().ConfigureAwait(false);
+    await designer.RunPageCatalogAsync().ConfigureAwait(false);
+    await designer.RunFieldsAsync().ConfigureAwait(false);
     await VerifySemanticReuseAsync(client, token).ConfigureAwait(false);
     await VerifyPerformanceAsync(client, token).ConfigureAwait(false);
     Console.WriteLine("All schema authoring API integration checks passed.");

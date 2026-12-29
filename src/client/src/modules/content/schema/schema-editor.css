@@ -306,3 +306,8 @@
   .designer-group { padding: 9px; }
   .designer-field-row .designer-pill { display: none; }
 }
+
+.designer-layout.focused { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 861px) {
+  .designer-layout.focused.inspecting { grid-template-columns: minmax(0, 1fr) minmax(288px, 31%); }
+}

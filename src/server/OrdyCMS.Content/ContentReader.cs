@@ -26,8 +26,10 @@ internal sealed class ContentReader : IContentReader
         ValidateLimit(limit);
         var cursor = after is null ? 0L : ContentIdentifiers.NonNegative(after, nameof(after));
         await using var database = await _databaseFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        var rows = await database.ModelDefinitions.AsNoTracking()
-            .Where(model => model.Id > cursor)
+        var widgets = WidgetReader.Models(database).Select(model => model.Id);
+        var pages = PageReader.Models(database).Select(model => model.Id);
+        var rows = await FieldStore.Schemas(database)
+            .Where(model => model.Id > cursor && !widgets.Contains(model.Id) && !pages.Contains(model.Id))
             .OrderBy(model => model.Id)
             .Take(limit + 1)
             .Select(model => new
@@ -75,16 +77,39 @@ internal sealed class ContentReader : IContentReader
     {
         var modelVersionId = ContentIdentifiers.Positive(id, nameof(id));
         await using var database = await _databaseFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        var model = await database.ModelVersions.AsNoTracking()
+        return await ReadModelVersionAsync(database, modelVersionId, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static async Task<ModelSchemaDto> ReadModelVersionAsync(
+        ContentDbContext database,
+        long modelVersionId,
+        CancellationToken cancellationToken)
+    {
+        var model = await FieldStore.SchemaVersions(database)
             .Where(version => version.Id == modelVersionId)
             .Select(version => new { version.Id, version.Version, version.ModelDefinition.PublicId })
             .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
             ?? throw NotFound("The model version was not found.");
+        var ids = new[] { modelVersionId };
+        var types = await ReadTypesAsync(database, ids, cancellationToken).ConfigureAwait(false);
+        var result = types.GetValueOrDefault(modelVersionId) ?? [];
+        var designer = await DesignStore.ReadDesignAsync<Designer>(database, model.Id, cancellationToken).ConfigureAwait(false);
+        var version = ContentIdentifiers.Format(model.Version);
+        var id = ContentIdentifiers.Format(modelVersionId);
+        return new ModelSchemaDto(id, model.PublicId, version, result, designer);
+    }
+
+    internal static async Task<Dictionary<long, TypeSchemaDto[]>> ReadTypesAsync(
+        ContentDbContext database,
+        long[] modelVersionIds,
+        CancellationToken cancellationToken)
+    {
         var types = await database.ModelTypes.AsNoTracking()
-            .Where(binding => binding.ModelVersionId == modelVersionId)
+            .Where(binding => modelVersionIds.Contains(binding.ModelVersionId))
             .OrderBy(binding => binding.TypeDefinition.Code)
             .Select(binding => new
             {
+                binding.ModelVersionId,
                 binding.TypeDefinition.Id,
                 binding.TypeDefinition.Code,
                 Kind = binding.TypeDefinition.ValueKindCode,
@@ -93,7 +118,7 @@ internal sealed class ContentReader : IContentReader
                 HasEnumeration = binding.TypeDefinition.TypeEnumeration != null
             })
             .ToArrayAsync(cancellationToken).ConfigureAwait(false);
-        var typeIds = types.Select(type => type.Id).ToArray();
+        var typeIds = types.Select(type => type.Id).Distinct().ToArray();
         var properties = await database.PropertyDefinitions.AsNoTracking()
             .Where(property => typeIds.Contains(property.OwnerTypeId))
             .OrderBy(property => property.Code)
@@ -127,18 +152,31 @@ internal sealed class ContentReader : IContentReader
         var propertyRules = propertyConstraints.ToLookup(constraint => constraint.OwnerId);
         var propertiesByOwner = properties.ToLookup(property => property.OwnerTypeId);
         var enumerationByType = enumeration.ToLookup(item => item.TypeDefinitionId);
-        var result = types.Select(type => new TypeSchemaDto(
-            ContentIdentifiers.Format(type.Id), type.Code, type.Kind,
-            propertiesByOwner[type.Id].Select(property => new PropertySchemaDto(
-                ContentIdentifiers.Format(property.Id), property.Code, ContentIdentifiers.Format(property.ValueTypeId),
-                property.IsRequired, propertyRules[property.Id].Select(constraint => new ConstraintDto(
-                    constraint.Code, literals[constraint.ArgumentId])).ToArray())).ToArray(),
-            FormatNullable(type.ItemTypeId),
-            typeRules[type.Id].Select(constraint => new ConstraintDto(constraint.Code, literals[constraint.ArgumentId])).ToArray(),
-            type.HasEnumeration ? enumerationByType[type.Id].Select(item => literals[item.LiteralValueId]).ToArray() : null)).ToArray();
-        var designer = await DesignStore.ReadDesignAsync<Designer>(database, model.Id, cancellationToken).ConfigureAwait(false);
-        var version = ContentIdentifiers.Format(model.Version);
-        return new ModelSchemaDto(id, model.PublicId, version, result, designer);
+        var result = types.Select(type =>
+        {
+            var id = ContentIdentifiers.Format(type.Id);
+            var members = propertiesByOwner[type.Id].Select(property =>
+            {
+                var propertyId = ContentIdentifiers.Format(property.Id);
+                var valueTypeId = ContentIdentifiers.Format(property.ValueTypeId);
+                var constraints = Constraints(propertyRules[property.Id]);
+                return new PropertySchemaDto(propertyId, property.Code, valueTypeId, property.IsRequired, constraints);
+            }).ToArray();
+            var itemTypeId = FormatNullable(type.ItemTypeId);
+            var rules = Constraints(typeRules[type.Id]);
+            var enumeration = type.HasEnumeration
+                ? enumerationByType[type.Id].Select(item => literals[item.LiteralValueId]).ToArray()
+                : null;
+            var schema = new TypeSchemaDto(id, type.Code, type.Kind, members, itemTypeId, rules, enumeration);
+            return (type.ModelVersionId, Schema: schema);
+        });
+        return result.GroupBy(item => item.ModelVersionId, item => item.Schema)
+            .ToDictionary(group => group.Key, group => group.ToArray());
+
+        ConstraintDto[] Constraints(IEnumerable<ConstraintRow> rows)
+        {
+            return rows.Select(row => new ConstraintDto(row.Code, literals[row.ArgumentId])).ToArray();
+        }
     }
 
     public async Task<IReadOnlyList<SharedAreaDto>> ListSharedAreasAsync(string id, CancellationToken token)
@@ -332,7 +370,7 @@ internal sealed class ContentReader : IContentReader
 
     private static async Task<long> FindModelAsync(ContentDbContext database, Guid publicId, CancellationToken cancellationToken)
     {
-        return await database.ModelDefinitions.AsNoTracking().Where(model => model.PublicId == publicId)
+        return await FieldStore.Schemas(database).Where(model => model.PublicId == publicId)
             .Select(model => (long?)model.Id).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
             ?? throw NotFound("The model was not found.");
     }

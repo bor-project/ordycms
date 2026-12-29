@@ -8,19 +8,19 @@ using OrdyCMS.Data.Entity;
 
 namespace OrdyCMS.Content;
 
-internal sealed class SchemaWriter : ISchemaWriter
+internal sealed class SchemaWriter : ISchemaWriter, IPageWriter
 {
     private readonly IDbContextFactory<ContentDbContext> _factory;
-    private readonly IContentReader _content;
     private readonly ContentOptions _options;
 
     /// <summary>
     /// ctor
     /// </summary>
-    public SchemaWriter(IDbContextFactory<ContentDbContext> factory, IContentReader content, IOptions<ContentOptions> options)
+    public SchemaWriter(
+        IDbContextFactory<ContentDbContext> factory,
+        IOptions<ContentOptions> options)
     {
         _factory = factory;
-        _content = content;
         _options = options.Value;
     }
 
@@ -28,39 +28,132 @@ internal sealed class SchemaWriter : ISchemaWriter
     {
         Require(request is not null, "A schema request is required.");
         SchemaDefinitionDraft.ValidateCode(request.Code, "Model code");
+        if (request.Code.StartsWith(FieldStore.Prefix, StringComparison.Ordinal))
+        {
+            throw new ContentRequestException(ContentError.InvalidRequest, "Начало кода ordy_field_ зарезервировано для полей.");
+        }
+        if (request.Designer?.Page is not null || request.Code.StartsWith(PageSchema.Prefix, StringComparison.Ordinal))
+        {
+            throw new ContentRequestException(ContentError.InvalidRequest, "Создавайте страницы в конструкторе страниц.");
+        }
+        WidgetSchema.ValidateCreation(request.Code, request.Designer?.Widget);
+
         await using var database = await _factory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var catalog = await SchemaReader.ReadCatalogAsync(database, _options, cancellationToken).ConfigureAwait(false);
-        var types = SchemaDefinitionDraft.Create(request.Types, catalog, _options);
-        if (request.Designer is not null)
-        {
-            var forms = new FormCompiler(request.Designer, types, catalog, _options);
-            forms.Compile();
-        }
-        var model = new ModelDefinition { Code = request.Code };
-        var version = new ModelVersion { ModelDefinition = model };
-        database.ModelVersions.Add(version);
-        await BuildAsync(database, version, types, null, cancellationToken).ConfigureAwait(false);
-        if (request.Designer is not null)
-        {
-            await DesignStore.WriteDesignAsync(database, version.Id, request.Designer, cancellationToken).ConfigureAwait(false);
-        }
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        var id = ContentIdentifiers.Format(version.Id);
-        return await _content.GetModelVersionAsync(id, cancellationToken).ConfigureAwait(false);
+        var version = FirstVersion(request.Code);
+        return await StoreAsync(database, version, null, request.Types, request.Designer, cancellationToken)
+            .ConfigureAwait(false);
     }
 
-    public async Task<ModelSchemaDto> ReviseAsync(Guid publicId, CreateSchemaVersionRequest request, CancellationToken cancellationToken)
+    public async Task<ModelSchemaDto> ReviseAsync(
+        Guid publicId,
+        CreateSchemaVersionRequest request,
+        CancellationToken cancellationToken)
     {
         Require(request is not null, "A schema version request is required.");
-        var baseVersion = ContentIdentifiers.Positive(request.BaseVersion, nameof(request.BaseVersion));
-        var expectedLatest = ContentIdentifiers.Positive(request.ExpectedLatestVersion, nameof(request.ExpectedLatestVersion));
         await using var database = await _factory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var modelId = await database.ModelDefinitions.AsNoTracking().Where(model => model.PublicId == publicId)
+        var (version, basis) = await LoadBasisAsync(database, publicId, request.BaseVersion, request.ExpectedLatestVersion, cancellationToken)
+            .ConfigureAwait(false);
+        var original = basis.Designer;
+        if (original?.Page is not null || request.Designer?.Page is not null)
+        {
+            throw new ContentRequestException(ContentError.InvalidRequest, "Редактируйте страницы в конструкторе страниц.");
+        }
+        WidgetSchema.ValidateRevision(original?.Widget, request.Designer?.Widget);
+        return await StoreAsync(database, version, basis, request.Types, request.Designer, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<ModelSchemaDto> CreatePageAsync(PageDefinition page, CancellationToken token)
+    {
+        Require(page is not null, "Укажите страницу.");
+        await using var database = await _factory.CreateDbContextAsync(token).ConfigureAwait(false);
+        await using var transaction = await database.Database.BeginTransactionAsync(token).ConfigureAwait(false);
+        var request = await PageSchema.CompileAsync(database, page, null, token).ConfigureAwait(false);
+        var version = FirstVersion(request.Code);
+        return await StoreAsync(database, version, null, request.Types, request.Designer, token).ConfigureAwait(false);
+    }
+
+    public async Task<ModelSchemaDto> RevisePageAsync(
+        Guid publicId,
+        CreatePageVersionRequest request,
+        CancellationToken token)
+    {
+        Require(request?.Page is not null, "Укажите версию страницы.");
+        await using var database = await _factory.CreateDbContextAsync(token).ConfigureAwait(false);
+        await using var transaction = await database.Database.BeginTransactionAsync(token).ConfigureAwait(false);
+        var (version, basis) = await LoadBasisAsync(database, publicId, request.BaseVersion, request.ExpectedLatestVersion, token)
+            .ConfigureAwait(false);
+        var original = basis.Designer?.Page;
+        Require(original is not null, "Выберите самостоятельную страницу.");
+        var schema = await PageSchema.CompileAsync(database, request.Page, original, token).ConfigureAwait(false);
+        return await StoreAsync(database, version, basis, schema.Types, schema.Designer, token).ConfigureAwait(false);
+    }
+
+    private static ModelVersion FirstVersion(string code)
+    {
+        var model = new ModelDefinition { Code = code };
+        return new ModelVersion { ModelDefinition = model };
+    }
+
+    private static async Task<(ModelVersion Version, ModelSchemaDto Basis)> LoadBasisAsync(
+        ContentDbContext database,
+        Guid publicId,
+        string source,
+        string expected,
+        CancellationToken token)
+    {
+        var models = FieldStore.Schemas(database);
+        var (modelId, basisId) = await LockVersionAsync(database, models, publicId, source, expected, token)
+            .ConfigureAwait(false);
+        var basis = await ContentReader.ReadModelVersionAsync(database, basisId, token).ConfigureAwait(false);
+        var version = new ModelVersion { ModelDefinitionId = modelId };
+        return (version, basis);
+    }
+
+    private async Task<ModelSchemaDto> StoreAsync(
+        ContentDbContext database,
+        ModelVersion version,
+        ModelSchemaDto? basis,
+        IReadOnlyList<SchemaTypeInput> inputs,
+        Designer? designer,
+        CancellationToken token)
+    {
+        var catalog = await SchemaReader.ReadCatalogAsync(database, _options, token).ConfigureAwait(false);
+        var types = SchemaDefinitionDraft.Create(inputs, catalog, _options);
+        if (designer is not null)
+        {
+            var forms = new FormCompiler(designer, types, catalog, _options);
+            forms.Compile();
+            var previous = basis?.Designer;
+            await FieldBindings.ValidateAsync(database, designer, previous, types, token).ConfigureAwait(false);
+        }
+        database.ModelVersions.Add(version);
+        await BuildAsync(database, version, types, basis, token).ConfigureAwait(false);
+        if (designer is not null)
+        {
+            await DesignStore.WriteDesignAsync(database, version.Id, designer, token).ConfigureAwait(false);
+        }
+        await database.Database.CommitTransactionAsync(token).ConfigureAwait(false);
+        return await ContentReader.ReadModelVersionAsync(database, version.Id, token).ConfigureAwait(false);
+    }
+
+    internal static async Task<(long ModelId, long BasisId)> LockVersionAsync(
+        ContentDbContext database,
+        IQueryable<ModelDefinition> models,
+        Guid publicId,
+        string source,
+        string expected,
+        CancellationToken cancellationToken)
+    {
+        var baseVersion = ContentIdentifiers.Positive(source, "baseVersion");
+        var expectedLatest = ContentIdentifiers.Positive(expected, "expectedLatestVersion");
+        var modelId = await models.Where(model => model.PublicId == publicId)
             .Select(model => (long?)model.Id).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
             ?? throw new ContentRequestException(ContentError.NotFound, "The model does not exist.");
-        await database.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({modelId})", cancellationToken).ConfigureAwait(false);
+        var command = (FormattableString)$"SELECT pg_advisory_xact_lock({modelId})";
+        await database.Database.ExecuteSqlAsync(command, cancellationToken).ConfigureAwait(false);
         var latest = await database.ModelVersions.AsNoTracking().Where(version => version.ModelDefinitionId == modelId)
             .MaxAsync(version => (long?)version.Version, cancellationToken).ConfigureAwait(false) ?? 0;
         if (latest != expectedLatest)
@@ -71,24 +164,7 @@ internal sealed class SchemaWriter : ISchemaWriter
             .Where(version => version.ModelDefinitionId == modelId && version.Version == baseVersion)
             .Select(version => (long?)version.Id).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
             ?? throw new ContentRequestException(ContentError.NotFound, "The base model version does not exist.");
-        var catalog = await SchemaReader.ReadCatalogAsync(database, _options, cancellationToken).ConfigureAwait(false);
-        var types = SchemaDefinitionDraft.Create(request.Types, catalog, _options);
-        if (request.Designer is not null)
-        {
-            var forms = new FormCompiler(request.Designer, types, catalog, _options);
-            forms.Compile();
-        }
-        var basis = await _content.GetModelVersionAsync(ContentIdentifiers.Format(basisId), cancellationToken).ConfigureAwait(false);
-        var version = new ModelVersion { ModelDefinitionId = modelId };
-        database.ModelVersions.Add(version);
-        await BuildAsync(database, version, types, basis, cancellationToken).ConfigureAwait(false);
-        if (request.Designer is not null)
-        {
-            await DesignStore.WriteDesignAsync(database, version.Id, request.Designer, cancellationToken).ConfigureAwait(false);
-        }
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        var id = ContentIdentifiers.Format(version.Id);
-        return await _content.GetModelVersionAsync(id, cancellationToken).ConfigureAwait(false);
+        return (modelId, basisId);
     }
 
     private static async Task BuildAsync(ContentDbContext database, ModelVersion version,

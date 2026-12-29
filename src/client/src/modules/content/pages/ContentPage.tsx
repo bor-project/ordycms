@@ -1,16 +1,20 @@
+import { PublishButton } from '../components/PublishButton.tsx'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useBlocker, useSearchParams } from 'react-router'
 import { ContentIcon } from '../../../ui/icons.tsx'
 import {
   activateContent, activateModel, contentErrorMessage, createContent, createContentRevision,
-  getContentItem, getContentRevision, getSchema, isContentConflict, listContentItems,
+  getContentItem, getContentRevision, isContentConflict, listContentItems,
   listContentRevisions, listModels, listModelVersions, loadContentGraph,
 } from '../api.ts'
 import type { ContentItemDto, ContentRevisionDto, DraftNode, ModelSchemaDto } from '../contracts.ts'
-import { createDraft, draftEquals, draftFromGraph, getReplacements, toValueInput, validateDraft } from '../draft.ts'
+import { draftEquals, draftFromGraph, getReplacements, toValueInput, validateDraft } from '../draft.ts'
+import { getEditorSchema } from '../components/editor-schema.ts'
 import { ContentEditor } from '../components/ContentEditor.tsx'
-import { createLayout, layoutFromGraph, layoutInput, rootChoices, sameLayout, sharedRoot, validateLayout } from '../layout/model.ts'
+import { widgetCatalog } from '../widgets/api.ts'
+import { pageCatalog } from '../page-builder/api.ts'
+import { createMaterialDraft, layoutFromGraph, layoutInput, rootChoices, sameLayout, sharedRoot, validateLayout } from '../layout/model.ts'
 import type { LayoutDraft } from '../layout/model.ts'
 import './content-page.css'
 
@@ -104,8 +108,8 @@ export default function ContentPage() {
                     key={item.publicId} onClick={() => setParams({ item: item.publicId })} aria-current={selectedId === item.publicId && !creating ? 'true' : undefined}>
                     <ContentIcon className="content-material-icon" />
                     <span className="content-material-copy"><strong title={item.publicId}>{item.name ?? `Материал ${item.publicId.slice(0, 8)}`}</strong>
-                      <span>{item.sharedType && 'Общая область · '}Версия {item.latestVersion ?? '—'}</span></span>
-                    {item.activeVersion !== null && <span className="content-version-badge" title={`Активная версия ${item.activeVersion}`}>v{item.activeVersion}</span>}
+                      <span>{item.sharedType && 'Общая область · '}Версия {item.latestVersion ?? '-'}</span></span>
+                    {item.activeVersion !== null && <span className="content-version-badge" title={`Опубликована версия ${item.activeVersion}`}>v{item.activeVersion}</span>}
                   </button>
                 ))}
                 {visibleItems.length === 0 && !items.isError && <p className="content-empty-label">{filter ? 'Материалы не найдены' : 'Материалов пока нет'}</p>}
@@ -162,7 +166,7 @@ function ExistingWorkspace({ publicId, version, onSelectVersion, onResolveVersio
   })
   const schema = useQuery({
     queryKey: ['content', 'schema', revision.data?.modelVersionId], enabled: !!revision.data,
-    queryFn: ({ signal }) => getSchema(revision.data!.modelVersionId, signal), staleTime: Infinity,
+    queryFn: ({ signal }) => getEditorSchema(queryClient, revision.data!.modelVersionId, signal), staleTime: Infinity,
   })
   const graph = useQuery({
     queryKey: ['content', 'graph', publicId, revision.data?.id], enabled: !!revision.data,
@@ -179,6 +183,7 @@ function ExistingWorkspace({ publicId, version, onSelectVersion, onResolveVersio
       queryClient.setQueryData<ContentItemDto>(['content', 'item', publicId], old => old ? { ...old, activeVersion: result.version, activeSequence: result.sequence } : old)
       void queryClient.invalidateQueries({ queryKey: ['content', 'items'] })
       void queryClient.invalidateQueries({ queryKey: ['content', 'shared-areas'] })
+      void queryClient.invalidateQueries({ queryKey: ['field-static-items'] })
     },
     onError: () => { void item.refetch() },
     onSettled: () => onBusy(`activate:${publicId}`, false),
@@ -218,26 +223,24 @@ function ExistingWorkspace({ publicId, version, onSelectVersion, onResolveVersio
       <header className="content-detail-heading">
         <div><span className="content-eyebrow">{initial?.layout?.sharedType ? 'Общая область' : role?.label ?? 'Материал'}</span>
           <h2 title={publicId}>{initial?.layout?.name ?? (heading?.kind === 'text' ? String(heading.value).slice(0, 100) : publicId.slice(0, 8))}</h2></div>
-        <span className="content-active-label">{item.data.activeVersion === null ? 'Без активной версии' : `Активная · v${item.data.activeVersion}`}</span>
+        <span className="content-active-label">{item.data.activeVersion === null ? 'Нет опубликованной версии' : `Опубликована v${item.data.activeVersion}`}</span>
       </header>
       <div className="content-toolbar">
         <label className="content-select-label">Версия
           <select aria-label="Версия контента" value={version ?? ''} className="content-select" onChange={event => onSelectVersion(event.target.value)}>
             {!version && <option value="">Загрузка…</option>}
             {version && !versions.has(version) && <option value={version}>v{version}</option>}
-            {ordered.map(row => <option key={row.id} value={row.version}>v{row.version}{row.version === item.data.activeVersion ? ' · активная' : ''}{row.version === item.data.latestVersion ? ' · последняя' : ''}</option>)}
+            {ordered.map(row => <option key={row.id} value={row.version}>v{row.version}{row.version === item.data.activeVersion ? ' · опубликована' : ''}{row.version === item.data.latestVersion ? ' · последняя' : ''}</option>)}
           </select>
         </label>
         {history.hasNextPage && <button type="button" className="content-action compact" disabled={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()}>Ещё версии</button>}
         <div className="content-toolbar-actions">
-          <button type="button" className="content-action" disabled={!revision.data || sessionDirty || sessionSaving || fileBusy || activation.isPending || version === item.data.activeVersion}
-            title={sessionDirty ? 'Сохраните изменения' : undefined} onClick={() => activation.mutate(version)}>Сделать активной</button>
-          <button type="button" className="content-action" disabled={item.data.activeVersion === null || sessionDirty || sessionSaving || fileBusy || activation.isPending}
-            onClick={() => activation.mutate(null)}>Снять активную</button>
+          <PublishButton version={version} publishedVersion={item.data.activeVersion} onChange={activation.mutate}
+            disabled={!revision.data || sessionSaving || fileBusy || activation.isPending} dirty={sessionDirty} />
         </div>
       </div>
       {activation.isError && <ErrorState error={activation.error} />}
-      {activation.isSuccess && <span className="content-operation-status" role="status">{activation.data.version === null ? 'Активная версия снята' : `Активная версия · v${activation.data.version}`}</span>}
+      {activation.isSuccess && <span className="content-operation-status" role="status">{activation.data.version === null ? 'Версия снята с публикации' : `Опубликована версия v${activation.data.version}`}</span>}
       {history.isError && <ErrorState error={history.error} retry={() => void history.refetch()} />}
       {error ? <ErrorState error={error} retry={() => { if (revision.data) { void schema.refetch(); void graph.refetch() } else void revision.refetch() }} /> : loading || !initial?.draft || !revision.data || !schema.data ? <Loading /> : (
         <RevisionSession key={revision.data.id} revision={revision.data} item={item.data} schema={schema.data} original={initial.draft} originalLayout={initial.layout}
@@ -317,84 +320,103 @@ function CreationWorkspace({ onDirty, onBusy, onSaved }: Actions) {
   const queryClient = useQueryClient()
   const [modelId, setModelId] = useState('')
   const [versionChoice, setModelVersionId] = useState('')
-  const [typeId, setTypeId] = useState('')
-  const [layout, setLayout] = useState<LayoutDraft | null>(null)
-  const [originalLayout, setOriginalLayout] = useState<LayoutDraft | null>(null)
-  const [draft, setDraft] = useState<DraftNode | null>(null)
-  const [original, setOriginal] = useState<DraftNode | null>(null)
-  const [formError, setFormError] = useState<unknown>(null)
+  const [choice, setChoice] = useState('')
+  const [edit, setEdit] = useState<{ draft: DraftNode; layout: LayoutDraft | null } | null>(null)
   const [fileBusy, setFileBusy] = useState(false)
   const models = useInfiniteQuery({ queryKey: ['content', 'models'], initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) => listModels(pageParam, signal), getNextPageParam: page => page.nextCursor ?? undefined })
   const allModels = models.data?.pages.flatMap(page => page.items) ?? []
+  const widgets = useQuery(widgetCatalog)
+  const pages = useQuery(pageCatalog)
+  const catalogs = [
+    { label: 'Страницы', items: pages.data ?? [] },
+    { label: 'Виджеты', items: widgets.data ?? [] },
+  ].map(group => ({ ...group, items: group.items.filter(item => item.activeVersion !== null) }))
   const model = allModels.find(row => row.publicId === modelId)
+  const published = catalogs.flatMap(group => group.items)
+  const publication = published.find(item => item.publicId === modelId)
+  const preferredNumber = publication?.activeVersion ?? model?.activeVersion ?? model?.latestVersion
   const versions = useInfiniteQuery({ queryKey: ['content', 'model-versions', modelId], enabled: !!modelId,
     initialPageParam: undefined as string | undefined, queryFn: ({ pageParam, signal }) => listModelVersions(modelId, pageParam, signal),
     getNextPageParam: page => page.nextCursor ?? undefined })
   const allVersions = useMemo(() => versions.data?.pages.flatMap(page => page.items) ?? [], [versions.data])
-  const preferredVersion = allVersions.find(row => row.version === (model?.activeVersion ?? model?.latestVersion))
-  const modelVersionId = versionChoice || preferredVersion?.id || (!versions.hasNextPage ? allVersions[0]?.id : '') || ''
+  const preferredVersion = allVersions.find(row => row.version === preferredNumber)
+  const modelVersionId = versionChoice || preferredVersion?.id || (model && !versions.hasNextPage ? allVersions[0]?.id : '') || ''
   const { hasNextPage: moreModelVersions, isFetchingNextPage: fetchingModelVersions, fetchNextPage: fetchMoreModelVersions } = versions
   const selectedVersion = allVersions.find(row => row.id === modelVersionId)
   const schema = useQuery({ queryKey: ['content', 'schema', modelVersionId], enabled: !!modelVersionId,
-    queryFn: ({ signal }) => getSchema(modelVersionId, signal), staleTime: Infinity })
+    queryFn: ({ signal }) => getEditorSchema(queryClient, modelVersionId, signal), staleTime: Infinity })
+  const initial = useMemo(() => {
+    try {
+      return { value: schema.data ? createMaterialDraft(schema.data, choice) : null, error: null }
+    } catch (error) { return { value: null, error } }
+  }, [schema.data, choice])
+  const formError = initial.error
+  const original = initial.value?.draft ?? null
+  const originalLayout = initial.value?.layout ?? null
+  const draft = edit?.draft ?? original
+  const layout = edit ? edit.layout : originalLayout
+  const typeId = draft?.typeId ?? ''
   const dirty = draft !== null && original !== null && (!draftEquals(original, draft) || !sameLayout(originalLayout, layout))
   const issues = useMemo(() => draft && schema.data ? [...validateDraft(draft, schema.data), ...validateLayout(layout, schema.data)] : [], [draft, layout, schema.data])
   const save = useMutation({ mutationFn: () => createContent({ modelVersionId, typeDefinitionId: typeId, root: toValueInput(draft!), layout: layoutInput(layout) }),
     onMutate: () => onBusy('create', true), onSuccess: result => { onBusy('create', false); onDirty(false); onSaved(result, true) },
     onSettled: () => onBusy('create', false) })
   const activation = useMutation({ mutationFn: (version: string | null) => activateModel(modelId, { version, expectedSequence: model!.activeSequence }),
-    onMutate: () => onBusy('model-activation', true), onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['content', 'models'] }) },
+    onMutate: () => onBusy('model-activation', true), onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['content', 'models'] }),
+        queryClient.invalidateQueries({ queryKey: ['schemas', 'model', modelId] }),
+        queryClient.invalidateQueries({ queryKey: ['field-targets'] }),
+        queryClient.invalidateQueries({ queryKey: ['field-usages'] }),
+      ])
+    },
     onError: () => { void models.refetch() }, onSettled: () => onBusy('model-activation', false) })
   useEffect(() => () => { onDirty(false); onBusy('create', false); onBusy('create-file', false); onBusy('model-activation', false) }, [onBusy, onDirty])
   useEffect(() => {
-    if (model && !versionChoice && !preferredVersion && allVersions.length > 0 && moreModelVersions && !fetchingModelVersions) void fetchMoreModelVersions()
-  }, [model, versionChoice, preferredVersion, allVersions.length, moreModelVersions, fetchingModelVersions, fetchMoreModelVersions])
-  const clearDraft = () => { setLayout(null); setOriginalLayout(null); setDraft(null); setOriginal(null); setTypeId(''); setFormError(null); onDirty(false); save.reset() }
+    if (preferredNumber && !versionChoice && !preferredVersion && allVersions.length > 0 && moreModelVersions && !fetchingModelVersions) void fetchMoreModelVersions()
+  }, [preferredNumber, versionChoice, preferredVersion, allVersions.length, moreModelVersions, fetchingModelVersions, fetchMoreModelVersions])
+  const clearDraft = (selection = '') => { setChoice(selection); setEdit(null); onDirty(false); save.reset() }
   const changeDraft = (next: DraftNode, nextLayout = layout) => {
-    setDraft(next)
-    setLayout(nextLayout)
+    setModelVersionId(modelVersionId)
+    setEdit({ draft: next, layout: nextLayout })
     onDirty(original !== null && (!draftEquals(original, next) || !sameLayout(originalLayout, nextLayout)))
     save.reset()
   }
   const sharedRootId = schema.data?.types.find(type => type.code === sharedRoot)?.id
-  if (models.isPending) return <Loading />
-  if (models.isError) return <ErrorState error={models.error} retry={() => void models.refetch()} />
+  const empty = !allModels.length && !published.length && !draft
+  if (empty && (models.isPending || pages.isPending || widgets.isPending)) return <Loading />
   return (
     <>
       <header className="content-detail-heading"><div><span className="content-eyebrow">Создание</span><h2>Новый материал</h2></div></header>
-      {allModels.length === 0 ? <div className="content-placeholder"><h2>Схем пока нет</h2></div> : (
+      {models.isError && <ErrorState error={models.error} retry={() => void models.refetch()} />}
+      {pages.isError && <ErrorState error={pages.error} retry={() => void pages.refetch()} />}
+      {widgets.isError && <ErrorState error={widgets.error} retry={() => void widgets.refetch()} />}
+      {empty && !models.isError && !widgets.isError && !pages.isError && <div className="content-placeholder"><h2>Схем пока нет</h2></div>}
+      {!empty && (
         <>
           <div className="content-creation-selectors">
             <label className="content-select-label">Схема
               <select className="content-select" aria-label="Схема" value={modelId} disabled={dirty || fileBusy || save.isPending || activation.isPending} onChange={event => {
                 setModelId(event.target.value); setModelVersionId(''); clearDraft(); activation.reset()
-              }}><option value="">Выберите схему</option>{allModels.map(row => <option key={row.id} value={row.publicId}>{row.code}</option>)}</select>
+              }}><option value="">Выберите схему</option>
+                {allModels.map(row => <option key={row.id} value={row.publicId}>{row.code}</option>)}
+                {catalogs.map(group => !!group.items.length && <optgroup key={group.label} label={group.label}>
+                  {group.items.map(item => <option key={item.publicId} value={item.publicId}>{item.activeName ?? item.code}</option>)}
+                </optgroup>)}
+              </select>
             </label>
             <label className="content-select-label">Версия схемы
               <select className="content-select" aria-label="Версия схемы" value={modelVersionId} disabled={!model || dirty || fileBusy || save.isPending || activation.isPending} onChange={event => {
                 setModelVersionId(event.target.value); clearDraft(); activation.reset()
               }}><option value="">{versions.isFetching ? 'Загрузка…' : 'Выберите версию'}</option>
-                {allVersions.map(row => <option key={row.id} value={row.id}>v{row.version}{row.version === model?.activeVersion ? ' · активная' : ''}</option>)}
+                {allVersions.filter(row => model || row.version === publication?.activeVersion || row.id === versionChoice).map(row => <option key={row.id} value={row.id}>v{row.version}{row.version === (publication ?? model)?.activeVersion ? ' · опубликована' : ''}</option>)}
               </select>
             </label>
             <label className="content-select-label">Тип
-              <select className="content-select" aria-label="Тип материала" value={layout?.sharedType ? 'area:' + layout.sharedType : typeId} disabled={!schema.data || dirty || fileBusy || save.isPending || activation.isPending} onChange={event => {
-                const choice = event.target.value
-                const areaCode = choice.startsWith('area:') ? choice.slice(5) : undefined
-                const rootId = areaCode ? sharedRootId : choice
-                clearDraft()
+              <select className="content-select" aria-label="Тип материала" value={layout?.sharedType ? 'area:' + layout.sharedType : typeId} disabled={!model || !schema.data || dirty || fileBusy || save.isPending || activation.isPending} onChange={event => {
+                clearDraft(event.target.value)
                 setModelVersionId(modelVersionId)
-                if (!rootId || !schema.data) return
-                try {
-                  const initial = createDraft(schema.data, rootId)
-                  const initialLayout = createLayout(schema.data, rootId, areaCode)
-                  setTypeId(rootId)
-                  setDraft(initial)
-                  setOriginal(initial)
-                  setLayout(initialLayout)
-                  setOriginalLayout(initialLayout)
-                } catch (error) { setFormError(error) }
               }}><option value="">{schema.isFetching ? 'Загрузка…' : 'Выберите тип'}</option>
                 {schema.data && rootChoices(schema.data).map(type => <option key={type.id} value={type.id}>{type.label}</option>)}
                 {sharedRootId && schema.data?.designer && <optgroup label="Общие области">
@@ -405,18 +427,17 @@ function CreationWorkspace({ onDirty, onBusy, onSaved }: Actions) {
           </div>
           <div className="content-creation-tools">
             {models.hasNextPage && <button type="button" className="content-action compact" disabled={models.isFetchingNextPage} onClick={() => void models.fetchNextPage()}>Ещё схемы</button>}
-            {versions.hasNextPage && <button type="button" className="content-action compact" disabled={versions.isFetchingNextPage} onClick={() => void versions.fetchNextPage()}>Ещё версии схемы</button>}
+            {model && versions.hasNextPage && <button type="button" className="content-action compact" disabled={versions.isFetchingNextPage} onClick={() => void versions.fetchNextPage()}>Ещё версии схемы</button>}
             {model && selectedVersion && <>
-              <span className="content-active-label">{model.activeVersion === null ? 'Без активной схемы' : `Активная схема · v${model.activeVersion}`}</span>
-              <button type="button" className="content-action compact" disabled={activation.isPending || save.isPending || fileBusy || selectedVersion.version === model.activeVersion}
-                onClick={() => activation.mutate(selectedVersion.version)}>Сделать схему активной</button>
-              <button type="button" className="content-action compact" disabled={activation.isPending || save.isPending || fileBusy || model.activeVersion === null}
-                onClick={() => activation.mutate(null)}>Снять активную схему</button>
+              <span className="content-active-label">{model.activeVersion === null ? 'Схема не опубликована' : `Опубликована схема v${model.activeVersion}`}</span>
+              <PublishButton className="content-action compact" version={selectedVersion.version}
+                publishedVersion={model.activeVersion} disabled={activation.isPending || save.isPending || fileBusy}
+                onChange={activation.mutate} />
             </>}
           </div>
           {(versions.isError || schema.isError || formError) && <ErrorState error={versions.error ?? schema.error ?? formError} retry={() => { if (modelVersionId) void schema.refetch(); if (modelId) void versions.refetch() }} />}
           {activation.isError && <ErrorState error={activation.error} />}
-          {activation.isSuccess && <span className="content-operation-status" role="status">Выбор схемы сохранён</span>}
+          {activation.isSuccess && <span className="content-operation-status" role="status">{activation.data.version === null ? 'Схема снята с публикации' : 'Схема опубликована'}</span>}
           {draft && schema.data && <form className="content-edit-form" onSubmit={event => {
             event.preventDefault(); if (issues.length === 0 && !fileBusy && !save.isPending && !activation.isPending) save.mutate()
           }}>

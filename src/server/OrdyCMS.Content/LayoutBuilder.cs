@@ -12,6 +12,7 @@ internal sealed class LayoutBuilder
     private readonly ContentGraphBuilder _values;
     private readonly ContentRevision _revision;
     private readonly int _depth;
+    private readonly ContentOptions _options;
     private readonly Dictionary<string, BlockInput> _occurrences = [];
     private readonly Dictionary<string, ContentGraphValue> _content = [];
     private readonly Dictionary<string, ContentGraphValue> _settings = [];
@@ -34,6 +35,7 @@ internal sealed class LayoutBuilder
         _database = database;
         _values = values;
         _revision = revision;
+        _options = options;
         _depth = Math.Min(12, options.MaxDepth);
         _remaining = options.MaxNodes;
         _sourcePath.Add(revision.ContentItemId);
@@ -41,19 +43,19 @@ internal sealed class LayoutBuilder
 
     public async Task<LayoutDto?> SaveAsync(LayoutInput? layout, long? basis, CancellationToken token)
     {
+        var modelId = _revision.ModelVersionId;
+        var designer = await DesignStore.ReadDesignAsync<Designer>(_database, modelId, token).ConfigureAwait(false);
         if (basis.HasValue && layout is null)
         {
-            await _database.SaveChangesAsync(token).ConfigureAwait(false);
+            await SaveValuesAsync(designer, token).ConfigureAwait(false);
             await DesignStore.ReuseLayoutAsync(_database, basis.Value, _revision.Id, token).ConfigureAwait(false);
             return await DesignStore.ReadLayoutAsync<LayoutDto>(_database, basis.Value, token).ConfigureAwait(false);
         }
 
-        var modelId = _revision.ModelVersionId;
-        var designer = await DesignStore.ReadDesignAsync<Designer>(_database, modelId, token).ConfigureAwait(false);
         if (designer is null)
         {
             Require(layout is null, "Схема не содержит областей. Выберите схему с раскладкой.");
-            await _database.SaveChangesAsync(token).ConfigureAwait(false);
+            await SaveValuesAsync(designer, token).ConfigureAwait(false);
             return null;
         }
         _types = await _database.ModelTypes.AsNoTracking().Where(binding => binding.ModelVersionId == modelId)
@@ -84,9 +86,10 @@ internal sealed class LayoutBuilder
         else
         {
             var form = designer.Types.SingleOrDefault(type => type.Code == typeCode);
-            Require(form is { Role: "document" }, "Для самостоятельного материала выберите тип документа.");
+            var widget = form is { Role: "element" } && designer.Widget?.Code == typeCode;
+            Require(form is { Role: "document" } || widget, "Выберите документ или самостоятельный виджет.");
             Require(layout?.SharedType is null && layout?.Name is null, "Для общей области создайте отдельный экземпляр.");
-            foreach (var field in form.Tabs.SelectMany(tab => tab.Groups).SelectMany(group => group.Fields))
+            foreach (var field in form!.Tabs.SelectMany(tab => tab.Groups).SelectMany(group => group.Fields))
             {
                 if (field.AreaType is not null)
                 {
@@ -98,7 +101,7 @@ internal sealed class LayoutBuilder
         if (layout is null)
         {
             Require(roots.Count == 0, "Заполните области документа.");
-            await _database.SaveChangesAsync(token).ConfigureAwait(false);
+            await SaveValuesAsync(designer, token).ConfigureAwait(false);
             return null;
         }
 
@@ -132,11 +135,20 @@ internal sealed class LayoutBuilder
                 _content.Add(input.OccurrenceId, source);
             }
         }
-        await _database.SaveChangesAsync(token).ConfigureAwait(false);
+        await SaveValuesAsync(designer, token).ConfigureAwait(false);
         var areas = Describe(layout.Areas, roots);
         var result = new LayoutDto(areas, layout.SharedType, layout.Name);
         await DesignStore.WriteLayoutAsync(_database, _revision.Id, result, token).ConfigureAwait(false);
         return result;
+    }
+
+    private async Task SaveValuesAsync(Designer? designer, CancellationToken token)
+    {
+        await _database.SaveChangesAsync(token).ConfigureAwait(false);
+        if (designer is not null)
+        {
+            await BoundFieldValues.ValidateAsync(_database, _revision, designer, _options, token).ConfigureAwait(false);
+        }
     }
 
     private ContentGraphValue ResolveOccurrence(BlockInput input)

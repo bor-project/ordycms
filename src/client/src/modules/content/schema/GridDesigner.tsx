@@ -160,7 +160,7 @@ export function GridDesigner({ draft, catalog, field, form, disabled, onChange, 
 }
 
 function range(min: number, max: number) {
-  return min === max ? String(min) : min + '–' + max
+  return min === max ? String(min) : min + '-' + max
 }
 
 function GridCanvas({ designer, block, active, open, onChange, locked }: {

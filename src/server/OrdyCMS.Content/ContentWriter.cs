@@ -28,7 +28,7 @@ internal sealed class ContentWriter : IContentWriter
         var typeId = ContentIdentifiers.Positive(request.TypeDefinitionId, nameof(request.TypeDefinitionId));
         await using var database = await _factory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        if (!await database.ModelVersions.AsNoTracking().AnyAsync(model => model.Id == modelId, cancellationToken).ConfigureAwait(false))
+        if (!await FieldStore.SchemaVersions(database).AnyAsync(model => model.Id == modelId, cancellationToken).ConfigureAwait(false))
         {
             throw new ContentRequestException(ContentError.NotFound, "The model version does not exist.");
         }
@@ -112,12 +112,25 @@ internal sealed class ContentWriter : IContentWriter
 
     public async Task<ActivationDto> ActivateModelAsync(Guid publicId, ActivationRequest request, CancellationToken cancellationToken)
     {
+        await using var database = await _factory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var models = FieldStore.Schemas(database);
+        var activation = await SelectVersionAsync(database, models, publicId, request, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return activation;
+    }
+
+    internal static async Task<ActivationDto> SelectVersionAsync(
+        ContentDbContext database,
+        IQueryable<ModelDefinition> models,
+        Guid publicId,
+        ActivationRequest request,
+        CancellationToken cancellationToken)
+    {
         Require(request is not null, "An activation request is required.");
         var expected = ContentIdentifiers.NonNegative(request.ExpectedSequence, nameof(request.ExpectedSequence));
         var version = request.Version is null ? default(long?) : ContentIdentifiers.Positive(request.Version, nameof(request.Version));
-        await using var database = await _factory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var modelId = await database.ModelDefinitions.AsNoTracking().Where(model => model.PublicId == publicId)
+        var modelId = await models.Where(model => model.PublicId == publicId)
             .Select(model => (long?)model.Id).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
             ?? throw new ContentRequestException(ContentError.NotFound, "The model does not exist.");
         await LockAsync(database, modelId, cancellationToken).ConfigureAwait(false);
@@ -134,9 +147,10 @@ internal sealed class ContentWriter : IContentWriter
         var activation = new ModelActivation { ModelDefinitionId = modelId, ModelVersionId = targetId };
         database.ModelActivations.Add(activation);
         await database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return new ActivationDto(ContentIdentifiers.Format(activation.Id), ContentIdentifiers.Format(activation.Sequence),
-            version is null ? null : ContentIdentifiers.Format(version.Value), activation.CreatedAt);
+        var id = ContentIdentifiers.Format(activation.Id);
+        var number = ContentIdentifiers.Format(activation.Sequence);
+        var selected = version is null ? null : ContentIdentifiers.Format(version.Value);
+        return new ActivationDto(id, number, selected, activation.CreatedAt);
     }
 
     private static async Task LockAsync(ContentDbContext database, long key, CancellationToken cancellationToken)

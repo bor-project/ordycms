@@ -1,0 +1,51 @@
+.fields label[data-highlight=true] select {
+  border-color: var(--color-accent);
+  background: #e3f3e7;
+}
+
+.field-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.field-checks legend {
+  margin-bottom: 10px;
+  font-weight: 500;
+}
+
+.field-options {
+  display: grid;
+  gap: 8px;
+}
+
+.field-option {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) 36px;
+  align-items: center;
+  gap: 8px;
+}
+
+.field-options > button {
+  justify-self: start;
+}
+
+.field-details summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.field-details[open] summary {
+  margin-bottom: 12px;
+}
+
+.field-check-result {
+  color: var(--color-accent);
+  min-height: 1.5em;
+}
+
+.field-check-error {
+  color: #a12e21;
+}

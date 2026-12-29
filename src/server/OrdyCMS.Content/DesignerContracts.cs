@@ -1,10 +1,45 @@
+using System.Text.Json.Serialization;
+
 namespace OrdyCMS.Content.Contracts;
 
 public sealed record Designer(
     IReadOnlyList<FormType> Types,
     IReadOnlyList<FieldEditor> Editors,
     IReadOnlyList<BlockType> Blocks,
-    IReadOnlyList<AreaType> Areas);
+    IReadOnlyList<AreaType> Areas,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WidgetDefinition? Widget = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PageDefinition? Page = null);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PageDefinition(
+    string Code,
+    string Name,
+    IReadOnlyList<PageSlot> Slots);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PageSlot(
+    string Code,
+    string Label,
+    Guid PublicId,
+    string Version,
+    int Width,
+    string? TypeCode = null,
+    IReadOnlyList<WidgetCondition>? Conditions = null);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record WidgetDefinition(
+    string Code,
+    IReadOnlyList<WidgetCondition> Conditions);
+
+public sealed record WidgetSummary(
+    Guid PublicId,
+    string Code,
+    string LatestVersion,
+    string? ActiveVersion,
+    string ActiveSequence,
+    string Name,
+    int FieldCount,
+    string? ActiveName);
 
 public sealed record FormType(
     string Code,
@@ -18,7 +53,14 @@ public sealed record FormTab(string Label, IReadOnlyList<FormGroup> Groups);
 
 public sealed record FormGroup(string Label, IReadOnlyList<FormField> Fields);
 
-public sealed record FormField(string Code, string Label, string? Editor = null, string? AreaType = null);
+public sealed record FieldReference(Guid PublicId, string Version);
+
+public sealed record FormField(
+    string Code,
+    string Label,
+    string? Editor = null,
+    string? AreaType = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FieldReference? FieldRef = null);
 
 public sealed record FieldEditor(string Code, string Label, string Kind, string Key);
 

@@ -64,3 +64,11 @@ export function LogoMark({ className }: IconProps) {
     </svg>
   )
 }
+
+export function MediaIcon(props: IconProps) {
+  return <Icon {...props}><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="9" cy="9" r="2" /><path d="m3 18 5-5 3 3 5-6 5 6" /></Icon>
+}
+
+export function PulseIcon(props: IconProps) {
+  return <Icon {...props}><path d="M2 12h5l3-9 4 18 3-9h5" /></Icon>
+}

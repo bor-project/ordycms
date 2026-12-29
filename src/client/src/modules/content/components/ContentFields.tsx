@@ -4,9 +4,14 @@ import { useAppDispatch, useAppSelector } from '../../../app/hooks.ts'
 import { setBranchCollapsed } from '../content-ui-slice.ts'
 import type { ArrayDraft, DraftIssue, DraftNode, ModelSchemaDto, ObjectDraft, ScalarDraft, TypeSchemaDto } from '../contracts.ts'
 import { createDraft, draftEquals, withDraftChanges } from '../draft.ts'
+import type { FieldDefinition } from '../fields/contracts.ts'
+import { fieldKinds } from '../fields/contracts.ts'
+import { ValueInput } from '../fields/ValueCheck.tsx'
+import { CatalogList } from './CatalogList.tsx'
 import { PropertyExtension } from './ExtensionViews.tsx'
 import type { FormField } from '../designer-contracts.ts'
 import { formTabs } from '../layout/model.ts'
+import { pageSlotAt, widgetFieldStates } from '../widgets/runtime.ts'
 import './content-editor.css'
 
 interface FormOptions {
@@ -27,6 +32,7 @@ export interface ContentFieldsProps extends FormOptions {
 }
 
 interface FieldProps {
+  field?: FieldDefinition
   form?: FormOptions
   editorKey?: string | null
   node: DraftNode
@@ -163,15 +169,16 @@ function ObjectField(props: ContainerProps & { node: ObjectDraft }) {
   const [actionError, setActionError] = useState<string | null>(null)
   const type = types.get(node.typeId)
   const definitions = type?.properties ?? []
+  const states = widgetFieldStates(schema, type, node, path)
   const tabs = useMemo(() => formTabs(schema, node.typeId), [schema, node.typeId])
   const [localTab, setLocalTab] = useState(0)
   const tab = Math.min(props.form?.tab ?? localTab, tabs.length - 1)
   const selectTab = props.form?.onTabChange ?? setLocalTab
 
-  function addProperty(code: string, typeId: string) {
+  function addProperty(code: string, typeId: string, field?: FieldDefinition) {
     setActionError(null)
     try {
-      const child = createDraft(schema, typeId, path.length + 1)
+      const child = createDraft(schema, typeId, path.length + 1, field)
       onChange(withDraftChanges(node, { ...node, properties: { ...node.properties, [code]: child } }))
       props.onFocusField([...path, code])
     } catch (error) {
@@ -199,21 +206,53 @@ function ObjectField(props: ContainerProps & { node: ObjectDraft }) {
     }
     const property = definitions.find(item => item.code === code)
     if (!property) return null
+    const state = states?.get(code)
+    const required = state?.required ?? property.isRequired
+    const pointer = toPointer([...path, code])
+    if (state?.visible === false) {
+      const problem = props.issues.find(issue => issue.path === pointer || issue.path.startsWith(pointer + '/'))
+      if (!problem) return null
+      return <p className="content-field-error" role="alert" key={code}>
+        Поле «{label}» скрыто. {problem.message} Верните прежний выбор и исправьте значение.
+      </p>
+    }
     const editorKey = schema.designer?.editors.find(editor => editor.code === entry.editor)?.key
     if (!Object.hasOwn(node.properties, code)) return (
       <div className="content-optional-field" key={code}>
-        <span>{label}{property.isRequired && <span className="content-required" aria-hidden="true"> *</span>}</span>
+        <span>{label}{required && <span className="content-required" aria-hidden="true"> *</span>}</span>
+        {state?.required && <FieldErrors issues={props.issues.filter(issue => issue.path === pointer)} />}
         <button type="button" className="content-editor-button" disabled={disabled || path.length >= 64}
-          data-content-add-path={toPointer([...path, code])}
-          aria-label={`Добавить поле ${label}`} onClick={() => addProperty(code, property.typeDefinitionId)}>Добавить</button>
+          data-content-add-path={pointer}
+          aria-label={`Добавить поле ${label}`} onClick={() => addProperty(code, property.typeDefinitionId, property.field)}>Добавить</button>
       </div>
     )
-    return <DraftField {...props} form={undefined} editorKey={editorKey} key={code} node={node.properties[code]} label={label}
-      path={[...path, code]} required={property.isRequired} onChange={next => changeProperty(code, next)}
-      actions={!property.isRequired ? <RemoveButton disabled={disabled} label={`Удалить поле ${label}`} onClick={() => removeProperty(code)} /> : undefined} />
+    const binding = state && property.field ? { ...property.field, required } : property.field
+    return <DraftField {...props} form={undefined} editorKey={editorKey} field={binding} key={code} node={node.properties[code]} label={label}
+      path={[...path, code]} required={required} onChange={next => changeProperty(code, next)}
+      actions={!required ? <RemoveButton disabled={disabled} label={`Удалить поле ${label}`} onClick={() => removeProperty(code)} /> : undefined} />
   }
 
   const error = actionError && <p className="content-field-error" role="alert">{actionError}</p>
+  const page = schema.designer?.page
+  if (page && !path.length && type?.code === page.code) {
+    return <div className="content-page-instance">
+      <div className="content-page-grid">
+        {page.slots.map(slot => <div key={slot.code} className="content-page-slot" style={{ gridColumnEnd: 'span ' + slot.width }}>
+          {field(slot)}
+        </div>)}
+      </div>
+      {error}
+      <FieldErrors issues={props.ownIssues} />
+    </div>
+  }
+  const slot = pageSlotAt(schema, type, path)
+  if (slot) {
+    const fields = tabs.flatMap(tab => tab.groups.flatMap(group => group.fields))
+    return <ContainerField {...props} count={Object.keys(node.properties).length} version={slot.version}>
+      <div className="content-object-fields">{fields.map(field)}</div>
+      {error}
+    </ContainerField>
+  }
   if (tabs.length) {
     const form = <div className="layout-form">
       <div className="layout-tabs">
@@ -249,6 +288,11 @@ function ArrayField(props: ContainerProps & { node: ArrayDraft }) {
   const { node, schema, types, path, onChange, disabled } = props
   const [actionError, setActionError] = useState<string | null>(null)
   const itemTypeId = types.get(node.typeId)?.itemTypeId
+  if (props.field?.kind === 'list') {
+    return <ContainerField {...props} count={node.items.length}>
+      <CatalogList field={props.field} schema={schema} node={node} disabled={disabled} onChange={onChange} />
+    </ContainerField>
+  }
 
   function addItem() {
     setActionError(null)
@@ -257,7 +301,7 @@ function ArrayField(props: ContainerProps & { node: ArrayDraft }) {
       return
     }
     try {
-      const child = createDraft(schema, itemTypeId, path.length + 1)
+      const child = createDraft(schema, itemTypeId, path.length + 1, props.field)
       onChange(withDraftChanges(node, { ...node, items: [...node.items, child] }))
       props.onFocusField([...path, String(node.items.length)])
     } catch (error) {
@@ -294,10 +338,10 @@ function ArrayField(props: ContainerProps & { node: ArrayDraft }) {
           <DraftField {...props} key={`${item.sourceId ?? 'new'}:${index}`} node={item} path={[...path, String(index)]}
             label={`Элемент ${index + 1}`} required={false} onChange={next => changeItem(index, next)}
             actions={<>
-              <button type="button" className="content-editor-icon" disabled={disabled || index === 0}
+              <button type="button" className="content-editor-icon" disabled={disabled || (props.field && !props.field.sortable) || index === 0}
                 data-content-move="up"
                 aria-label={`Переместить элемент ${index + 1} вверх`} title="Переместить вверх" onClick={() => moveItem(index, index - 1)}>↑</button>
-              <button type="button" className="content-editor-icon" disabled={disabled || index === node.items.length - 1}
+              <button type="button" className="content-editor-icon" disabled={disabled || (props.field && !props.field.sortable) || index === node.items.length - 1}
                 data-content-move="down"
                 aria-label={`Переместить элемент ${index + 1} вниз`} title="Переместить вниз" onClick={() => moveItem(index, index + 1)}>↓</button>
               <RemoveButton disabled={disabled} label={`Удалить элемент ${index + 1}`} onClick={() => removeItem(index)} />
@@ -305,7 +349,7 @@ function ArrayField(props: ContainerProps & { node: ArrayDraft }) {
         ))}
         {node.items.length === 0 && <span className="content-field-empty">Нет элементов</span>}
         <div>
-          <button type="button" className="content-editor-button" disabled={disabled || !itemTypeId || path.length >= 64}
+          <button type="button" className="content-editor-button" disabled={disabled || !itemTypeId || path.length >= 64 || (!!props.field?.manyMax && node.items.length >= Number(props.field.manyMax))}
             data-content-add-path={toPointer(path)}
             aria-label={`Добавить элемент в ${props.label}`} onClick={addItem}>Добавить элемент</button>
         </div>
@@ -315,7 +359,7 @@ function ArrayField(props: ContainerProps & { node: ArrayDraft }) {
   )
 }
 
-function ContainerField({ node, label, path, required, ownIssues, issues, sessionKey, actions, count, children }: ContainerProps & { count: number; children: ReactNode }) {
+function ContainerField({ node, label, path, required, ownIssues, issues, sessionKey, actions, count, version, children }: ContainerProps & { count: number; version?: string; children: ReactNode }) {
   const id = useId()
   const pointer = toPointer(path)
   const dispatch = useAppDispatch()
@@ -330,8 +374,10 @@ function ContainerField({ node, label, path, required, ownIssues, issues, sessio
           onClick={() => dispatch(setBranchCollapsed({ key: collapseKey, collapsed: !collapsed }))}>
           <span className="content-branch-caret" data-expanded={!collapsed} aria-hidden="true">▸</span>
           <span id={`${id}-label`}>{label}{required && <span className="content-required" aria-hidden="true"> *</span>}</span>
-          <span className="content-kind">{kindLabels[node.kind]}</span>
-          <span className="content-field-count">{count}</span>
+          {version ? <span className="content-field-count">v{version}</span> : <>
+            <span className="content-kind">{kindLabels[node.kind]}</span>
+            <span className="content-field-count">{count}</span>
+          </>}
         </button>
         {actions && <div className="content-field-actions">{actions}</div>}
       </div>
@@ -351,7 +397,10 @@ function ScalarField(props: ContainerProps & { node: ScalarDraft }) {
   const attributes = { id, disabled, 'aria-invalid': ownIssues.length > 0 || undefined, 'aria-describedby': ownIssues.length ? `${id}-errors` : undefined, 'aria-required': required || undefined }
   const selectedOption = enumeration?.findIndex(option => draftEquals(node, { ...node, value: option.value })) ?? -1
 
-  const input = enumeration ? (
+  const input = props.field && node.kind !== 'binary' ? (
+        <ValueInput field={props.field} name={id} attributes={{ ...attributes, className: 'content-editor-input' }}
+          value={String(node.value)} change={selected => change(node.kind === 'boolean' ? selected === 'true' : selected)} />
+      ) : enumeration ? (
         <select {...attributes} className="content-editor-input" value={selectedOption < 0 ? '' : String(selectedOption)}
           onChange={event => {
             const option = enumeration[Number(event.currentTarget.value)]
@@ -381,7 +430,7 @@ function ScalarField(props: ContainerProps & { node: ScalarDraft }) {
     <div className="content-scalar-field" data-content-path={toPointer(path)}>
       <div className="content-field-heading">
         <label className="content-field-label" htmlFor={id}>{label}{required && <span className="content-required" aria-hidden="true"> *</span>}</label>
-        <span className="content-kind">{kindLabels[node.kind]}</span>
+        <span className="content-kind">{props.field ? fieldKinds[props.field.kind] : kindLabels[node.kind]}</span>
         {actions && <div className="content-field-actions">{actions}</div>}
       </div>
       {extension ? <PropertyExtension editorKey={props.editorKey} fallback={input} id={id} disabled={disabled} label={label}

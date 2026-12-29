@@ -1,7 +1,8 @@
+import { PublishButton } from '../components/PublishButton.tsx'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { ModelIcon } from '../../../ui/icons.tsx'
 import { activateModel, contentErrorMessage, isContentConflict, listModels, listModelVersions } from '../api.ts'
 import type { ModelSchemaDto, ModelSummaryDto } from '../contracts.ts'
@@ -21,6 +22,10 @@ interface Actions {
 
 export default function SchemasPage() {
   const [params, setParams] = useSearchParams()
+  const back = params.get('back')
+  const fromPages = back === '/pages' || back?.startsWith('/pages?')
+  const fromWidgets = back === '/widgets' || back?.startsWith('/widgets?')
+  const fromField = !!back?.startsWith('/fields?') && !!params.get('focus')
   const publicId = params.get('schema')
   const version = params.get('version')
   const creating = params.get('new') === '1'
@@ -35,7 +40,7 @@ export default function SchemasPage() {
   const visible = rows.filter(row => row.code.toLowerCase().includes(filter.toLowerCase()))
   const onSaved = useCallback((schema: ModelSchemaDto, created = false) => {
     onDirty(false)
-    queryClient.setQueryData(['content', 'schema', schema.id], schema)
+    void queryClient.invalidateQueries({ queryKey: ['field-usages'] })
     queryClient.setQueryData(['schemas', 'version', schema.modelPublicId, schema.version], schema)
     void queryClient.invalidateQueries({ queryKey: ['content', 'models'] })
     void queryClient.invalidateQueries({ queryKey: ['content', 'model-versions', schema.modelPublicId] })
@@ -51,8 +56,15 @@ export default function SchemasPage() {
   const editing = creating || !!publicId
   return (
     <section className={`content-workspace schema-workspace${editing ? ' editing' : ''}`} aria-label="Схемы контента">
-      <div className="content-heading">{editing ? <button type="button" className="designer-link" onClick={() => setParams({})}>‹ Список схем</button> : <div><span className="content-eyebrow">Структура контента</span><h1>Схемы</h1></div>}
-        <button type="button" className="content-action primary" onClick={() => setParams({ new: '1' })}>Новая схема</button></div>
+      {(fromField || fromPages || fromWidgets) && back ? <div className="content-heading">
+        <Link className="designer-link" to={back}>{fromPages ? '‹ Страницы' : fromWidgets ? '‹ Виджеты' : '‹ Где используется'}</Link>
+        <button type="button" className="designer-link" onClick={() => {
+          const next = new URLSearchParams(params)
+          next.delete('back')
+          setParams(next)
+        }}>Все типы схемы</button>
+      </div> : <div className="content-heading">{editing ? <button type="button" className="designer-link" onClick={() => setParams({})}>‹ Список схем</button> : <div><span className="content-eyebrow">Структура контента</span><h1>Схемы</h1></div>}
+        <button type="button" className="content-action primary" onClick={() => setParams({ new: '1' })}>Новая схема</button></div>}
       {notice && <div className="content-notice" role="status">{notice}</div>}
       <div className="content-layout schema-workspace-layout">
         {!editing && <aside className="content-inventory" aria-label="Схемы">
@@ -63,8 +75,8 @@ export default function SchemasPage() {
             <div className="content-material-list">
               {visible.map(row => <button type="button" key={row.id} className={`content-material${row.publicId === publicId && !creating ? ' selected' : ''}`}
                 aria-current={row.publicId === publicId && !creating ? 'true' : undefined} onClick={() => setParams({ schema: row.publicId })}>
-                <ModelIcon className="content-material-icon" /><span className="content-material-copy"><strong title={row.code}>{row.code}</strong><span>Версия {row.latestVersion ?? '—'}</span></span>
-                {row.activeVersion !== null && <span className="content-version-badge" title={`Активная версия ${row.activeVersion}`}>v{row.activeVersion}</span>}
+                <ModelIcon className="content-material-icon" /><span className="content-material-copy"><strong title={row.code}>{row.code}</strong><span>Версия {row.latestVersion ?? '-'}</span></span>
+                {row.activeVersion !== null && <span className="content-version-badge" title={`Опубликована версия ${row.activeVersion}`}>v{row.activeVersion}</span>}
               </button>)}
               {visible.length === 0 && !models.isError && <p className="content-empty-label">{filter ? 'Схемы не найдены' : 'Схем пока нет'}</p>}
             </div>
@@ -110,6 +122,8 @@ function SchemaWorkspace({ publicId, version, catalog, onSelectVersion, onResolv
     onMutate: () => onBusy(`schema-activate:${publicId}`, true), onSuccess: result => {
       queryClient.setQueryData<ModelSummaryDto>(['schemas', 'model', publicId], old => old ? { ...old, activeVersion: result.version, activeSequence: result.sequence } : old)
       void queryClient.invalidateQueries({ queryKey: ['content', 'models'] })
+      void queryClient.invalidateQueries({ queryKey: ['field-targets'] })
+      void queryClient.invalidateQueries({ queryKey: ['field-usages'] })
     }, onError: () => { void model.refetch() }, onSettled: () => onBusy(`schema-activate:${publicId}`, false) })
   useEffect(() => { if (!version && model.data?.latestVersion) onResolveVersion(model.data.latestVersion) }, [version, model.data?.latestVersion, onResolveVersion])
   useEffect(() => () => onBusy(`schema-activate:${publicId}`, false), [onBusy, publicId])
@@ -124,19 +138,20 @@ function SchemaWorkspace({ publicId, version, catalog, onSelectVersion, onResolv
   return <>
     {model.isError && <ErrorState error={model.error} retry={() => void model.refetch()} />}
     <header className="content-detail-heading"><div><span className="content-eyebrow">Схема</span><h2>{model.data.code}</h2></div>
-      <span className="content-active-label">{model.data.activeVersion === null ? 'Без активной версии' : `Активная · v${model.data.activeVersion}`}</span></header>
+      <span className="content-active-label">{model.data.activeVersion === null ? 'Нет опубликованной версии' : `Опубликована v${model.data.activeVersion}`}</span></header>
     <div className="content-toolbar">
       <label className="content-select-label">Версия<select aria-label="Версия схемы" className="content-select" value={version ?? ''} onChange={event => onSelectVersion(event.target.value)}>
         {!version && <option value="">Загрузка…</option>}{version && !allVersions.has(version) && <option value={version}>v{version}</option>}
-        {ordered.map(([number, id]) => <option key={id} value={number}>v{number}{number === model.data.activeVersion ? ' · активная' : ''}{number === model.data.latestVersion ? ' · последняя' : ''}</option>)}
+        {ordered.map(([number, id]) => <option key={id} value={number}>v{number}{number === model.data.activeVersion ? ' · опубликована' : ''}{number === model.data.latestVersion ? ' · последняя' : ''}</option>)}
       </select></label>
       {history.hasNextPage && <button type="button" className="content-action compact" disabled={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()}>Ещё версии</button>}
-      <div className="content-toolbar-actions"><button type="button" className="content-action" disabled={disabled || !schema.data || version === model.data.activeVersion}
-        title={sessionDirty ? 'Сохраните изменения' : undefined} onClick={() => activation.mutate(version)}>Сделать активной</button>
-        <button type="button" className="content-action" disabled={disabled || model.data.activeVersion === null} onClick={() => activation.mutate(null)}>Снять активную</button></div>
+      <div className="content-toolbar-actions">
+        <PublishButton version={version} publishedVersion={model.data.activeVersion} onChange={activation.mutate}
+          disabled={disabled || !schema.data} dirty={sessionDirty} />
+      </div>
     </div>
     {activation.isError && <ErrorState error={activation.error} />}
-    {activation.isSuccess && <span role="status" className="content-operation-status">{activation.data.version === null ? 'Активная версия снята' : `Активная версия · v${activation.data.version}`}</span>}
+    {activation.isSuccess && <span role="status" className="content-operation-status">{activation.data.version === null ? 'Версия снята с публикации' : `Опубликована версия v${activation.data.version}`}</span>}
     {history.isError && <ErrorState error={history.error} retry={() => void history.refetch()} />}
     {schema.isError ? <ErrorState error={schema.error} retry={() => void schema.refetch()} /> : !version || schema.isPending || !schema.data ? <Loading /> : (
       <SchemaSession key={schema.data.id} catalog={catalog} basis={schema.data} model={model.data} disabled={activation.isPending}
@@ -174,6 +189,8 @@ function SchemaSession({ catalog, basis, model, disabled = false, onDirty, onBus
     onError: error => {
       if (isContentConflict(error)) {
         void queryClient.invalidateQueries({ queryKey: ['content', 'models'] })
+      void queryClient.invalidateQueries({ queryKey: ['field-targets'] })
+      void queryClient.invalidateQueries({ queryKey: ['field-usages'] })
         if (basis) {
           void queryClient.invalidateQueries({ queryKey: ['schemas', 'model', basis.modelPublicId] })
           void queryClient.invalidateQueries({ queryKey: ['content', 'model-versions', basis.modelPublicId] })

@@ -79,7 +79,7 @@ export function SourceChooser({ modelVersionId, publicId, entry, onChoose, close
     {!local && <label className="content-select-label">Версия области
       <select className="content-select" value={version} disabled={!item} onChange={event => setVersion(event.currentTarget.value)}>
         <option value="" disabled>Выберите версию</option>
-        {revisions.map(row => <option key={row.version} value={row.version}>v{row.version} · {row.name}{row.active && ' · активная'}</option>)}
+        {revisions.map(row => <option key={row.version} value={row.version}>v{row.version} · {row.name}{row.active && ' · опубликована'}</option>)}
       </select>
     </label>}
     {!sources.length && query.isSuccess && <p className="content-empty-label">Общих областей этого типа пока нет.</p>}

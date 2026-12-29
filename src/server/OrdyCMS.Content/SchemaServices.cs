@@ -21,7 +21,13 @@ public static class SchemaModuleExtensions
     public static IServiceCollection AddSchemaAuthoring(this IServiceCollection services)
     {
         services.AddScoped<ISchemaReader, SchemaReader>();
-        services.AddScoped<ISchemaWriter, SchemaWriter>();
+        services.AddScoped<SchemaWriter>();
+        services.AddScoped<ISchemaWriter>(provider => provider.GetRequiredService<SchemaWriter>());
+        services.AddScoped<IPageWriter>(provider => provider.GetRequiredService<SchemaWriter>());
+        services.AddScoped<IPageReader, PageReader>();
+        services.AddScoped<IWidgetReader, WidgetReader>();
+        services.AddScoped<IFieldReader, FieldReader>();
+        services.AddScoped<IFieldWriter, FieldWriter>();
         return services;
     }
 }

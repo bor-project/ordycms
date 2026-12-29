@@ -18,7 +18,7 @@ function Value({ node, schema }: { node: DraftNode; schema: ModelSchemaDto }) {
   }
   if (node.kind === 'binary') return <>Файл</>
   if (node.kind === 'boolean') return <>{node.value ? 'Да' : 'Нет'}</>
-  return <>{node.value || '—'}</>
+  return <>{node.value || '-'}</>
 }
 
 interface LinkedProps {

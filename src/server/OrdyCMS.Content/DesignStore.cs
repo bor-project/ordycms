@@ -97,14 +97,49 @@ internal static class DesignStore
         await database.Database.ExecuteSqlAsync(command, token).ConfigureAwait(false);
     }
 
+    public static async Task<Dictionary<long, T>> ReadDesignsAsync<T>(
+        ContentDbContext database,
+        long[] modelVersionIds,
+        CancellationToken token) where T : class
+    {
+        if (modelVersionIds.Length == 0)
+        {
+            return [];
+        }
+
+        var roots = await database.ModelDesigns.AsNoTracking()
+            .Where(item => modelVersionIds.Contains(item.ModelVersionId))
+            .ToDictionaryAsync(item => item.ModelVersionId, item => item.RootNodeId, token).ConfigureAwait(false);
+        var rootIds = roots.Values.Distinct().ToArray();
+        var index = await ReadNodesAsync(database, rootIds, token).ConfigureAwait(false);
+        var designs = new Dictionary<long, T>();
+        foreach (var (versionId, rootId) in roots)
+        {
+            var root = Restore(index, rootId)!;
+            var design = root.Deserialize<T>(Options)!;
+            designs.Add(versionId, design);
+        }
+        return designs;
+    }
+
     private static async Task<JsonObject> ReadTreeAsync(
         ContentDbContext database,
         long rootId,
         CancellationToken token)
     {
+        var rootIds = new[] { rootId };
+        var index = await ReadNodesAsync(database, rootIds, token).ConfigureAwait(false);
+        return Restore(index, rootId)!.AsObject();
+    }
+
+    private static async Task<ILookup<long, TreeRow>> ReadNodesAsync(
+        ContentDbContext database,
+        long[] rootIds,
+        CancellationToken token)
+    {
         var query = (FormattableString)$"""
             WITH RECURSIVE tree(id) AS (
-                SELECT {rootId}
+                SELECT unnest({rootIds})
                 UNION
                 SELECT edge.child_id FROM tree JOIN content.design_edge edge ON tree.id = edge.parent_id
             )
@@ -120,8 +155,7 @@ internal static class DesignStore
             ORDER BY node.id, edge.position
             """;
         var rows = await database.Database.SqlQuery<TreeRow>(query).ToArrayAsync(token).ConfigureAwait(false);
-        var index = rows.ToLookup(row => row.Id);
-        return Restore(index, rootId)!.AsObject();
+        return rows.ToLookup(row => row.Id);
     }
 
     private static JsonNode? Restore(ILookup<long, TreeRow> index, long id)

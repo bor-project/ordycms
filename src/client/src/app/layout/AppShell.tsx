@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useMatches, useNavigation } from 'react-router'
 import { usePluginRegistry } from '../../plugins/index.ts'
-import { ChevronRightIcon, CloseIcon, LogoMark, MenuIcon, PanelIcon, PluginsIcon } from '../../ui/icons.tsx'
+import { ChevronRightIcon, CloseIcon, ModelIcon, MediaIcon, PulseIcon, LogoMark, MenuIcon, PanelIcon, PluginsIcon } from '../../ui/icons.tsx'
 
 const collapsePreference = 'ordycms.sidebar.collapsed.v1'
 const mobileQuery = '(max-width: 767px)'
 const navigationGroups = [
   { id: 'workspace', label: 'Рабочая область' },
+  { id: 'content', label: 'Контент' },
   { id: 'system', label: 'Система' },
 ] as const
 
@@ -27,6 +28,7 @@ export function AppShell({ initialLoading = false }: { initialLoading?: boolean 
   const location = useLocation()
   const matches = useMatches()
   const navigation = useNavigation()
+  const [showContent, setShowContent] = useState(true)
   const [collapsed, setCollapsed] = useState(readCollapsePreference)
   const [isMobile, setIsMobile] = useState(() => window.matchMedia(mobileQuery).matches)
   const [mobileDrawer, setMobileDrawer] = useState(() => ({ location: location.key, open: false }))
@@ -138,7 +140,7 @@ export function AppShell({ initialLoading = false }: { initialLoading?: boolean 
         role={isMobile && mobileOpen ? 'dialog' : undefined}
       >
         <div className="sidebar-brand-row">
-          <NavLink aria-label="OrdyCMS — главная" className="sidebar-brand" to="/">
+          <NavLink aria-label="OrdyCMS, главная" className="sidebar-brand" to="/">
             <LogoMark className="brand-mark" />
             <span className="brand-name">Ordy<span>CMS</span></span>
           </NavLink>
@@ -153,10 +155,28 @@ export function AppShell({ initialLoading = false }: { initialLoading?: boolean 
             if (items.length === 0) {
               return null
             }
+            const content = group.id === 'content'
+            const expanded = !content || (showContent && (!collapsed || isMobile))
             return (
               <div className="navigation-group" key={group.id}>
-                <h2 className="navigation-group-title">{group.label}</h2>
-                <ul className="navigation-list">
+                {content && <button className="navigation-item nav-toggle" type="button" aria-expanded={expanded}
+                  aria-label="Контент" title="Контент" aria-controls="content-navigation" onClick={() => {
+                    if (collapsed && !isMobile) toggleCollapsed()
+                    setShowContent(!expanded)
+                  }}>
+                  <ModelIcon className="navigation-icon" />
+                  <span className="navigation-label">Контент</span>
+                  <ChevronRightIcon className="navigation-label nav-arrow" />
+                </button>}
+                <ul id={content ? 'content-navigation' : undefined} className="navigation-list" hidden={!expanded}>
+                  {group.id === 'system' && <>
+                    <li><button type="button" disabled className="navigation-item" aria-label="Медиа" title="Медиа">
+                      <MediaIcon className="navigation-icon" /><span className="navigation-label">Медиа</span>
+                    </button></li>
+                    <li><button type="button" disabled className="navigation-item" aria-label="Диагностика" title="Диагностика">
+                      <PulseIcon className="navigation-icon" /><span className="navigation-label">Диагностика</span>
+                    </button></li>
+                  </>}
                   {items.map(item => {
                     const ItemIcon = item.icon ?? PluginsIcon
                     return (
@@ -168,7 +188,7 @@ export function AppShell({ initialLoading = false }: { initialLoading?: boolean 
                           title={collapsed && !isMobile ? item.label : undefined}
                           to={item.path}
                         >
-                          <ItemIcon className="navigation-icon" />
+                          {!content && <ItemIcon className="navigation-icon" />}
                           <span className="navigation-label">{item.label}</span>
                         </NavLink>
                       </li>
@@ -213,9 +233,10 @@ export function AppShell({ initialLoading = false }: { initialLoading?: boolean 
             <div aria-label="Навигационная цепочка" className="header-breadcrumb">
               <span>OrdyCMS</span>
               <ChevronRightIcon />
+              {registry.navigation.some(item => item.group === 'content' && item.path === location.pathname)
+                && <><span>Контент</span><ChevronRightIcon /></>}
               <span>{title}</span>
             </div>
-            <h1 className="header-title">{title}</h1>
           </div>
           {loading && <div aria-hidden="true" className="route-progress" />}
         </header>

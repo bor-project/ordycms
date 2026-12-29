@@ -30,7 +30,7 @@ internal sealed class SchemaReader : ISchemaReader
     public async Task<ModelSummaryDto> GetModelAsync(Guid publicId, CancellationToken cancellationToken)
     {
         await using var database = await _factory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        var model = await database.ModelDefinitions.AsNoTracking().Where(model => model.PublicId == publicId)
+        var model = await FieldStore.Schemas(database).Where(model => model.PublicId == publicId)
             .Select(model => new
             {
                 model.Id, model.PublicId, model.Code,
@@ -49,7 +49,7 @@ internal sealed class SchemaReader : ISchemaReader
     {
         var number = ContentIdentifiers.Positive(version, nameof(version));
         await using var database = await _factory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        var id = await database.ModelVersions.AsNoTracking()
+        var id = await FieldStore.SchemaVersions(database)
             .Where(version => version.ModelDefinition.PublicId == publicId && version.Version == number)
             .Select(version => (long?)version.Id).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
             ?? throw new ContentRequestException(ContentError.NotFound, "The model version does not exist.");

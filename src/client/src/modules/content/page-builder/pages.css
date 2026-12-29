@@ -1,0 +1,71 @@
+.widget-composition.page-composition {
+  grid-template-columns: minmax(0, 1.8fr) minmax(270px, 1fr);
+}
+.page-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 12px;
+  list-style: none;
+}
+.page-grid li { container-type: inline-size; }
+.page-grid li > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  min-height: 78px;
+  padding: 14px;
+  border-radius: 8px;
+  border: 1px solid #cddbd0;
+  background: #f9fbf9;
+  cursor: grab;
+  text-align: left;
+}
+.page-grid li > button:hover { border-color: #87a898; }
+.page-grid li > button[aria-pressed=true] {
+  background: #eff6f0;
+  border-color: var(--color-accent);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+.page-grid li[data-drop-target=true] > button { outline: 2px dashed var(--color-accent); outline-offset: 2px; }
+.page-grid li > button:active { cursor: grabbing; }
+.page-grid li > button small { flex: none; }
+.page-slot-title { flex: 1; }
+.page-slot-title strong, .page-slot-title code {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.page-slot-title .widget-meta { margin-top: 3px; }
+.page-slot-settings {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+.page-slot-settings .field-actions { gap: 4px; }
+.page-slot-settings .field-icon { font-size: 18px; }
+.page-slot-settings .page-remove { color: #983b2d; margin-left: 12px; }
+.page-settings-grid { display: grid; grid-template-columns: 1fr 1fr 104px; gap: 14px; }
+.page-preview-slot { padding: 16px; border: 1px solid var(--color-border); border-radius: 9px; overflow-x: auto; }
+.page-preview-slot > h2 { margin-bottom: 16px; }
+.page-preview-slot .field-button { max-width: 100%; }
+@container (max-width: 230px) {
+  .page-grid li > button { padding: 8px; gap: 6px; }
+  .page-grid li > button .widget-grip, .page-grid li > button small { display: none; }
+}
+@container (max-width: 110px) {
+  .page-grid li > button { padding: 4px; }
+  .page-grid li > button .widget-meta { display: none; }
+}
+@media (max-width: 965px) {
+  .widget-composition.page-composition { grid-template-columns: 1fr; }
+}
+@media (max-width: 710px) {
+  .page-settings-grid, .page-preview { grid-template-columns: 1fr; }
+  .page-preview-slot { grid-column: 1 !important; }
+  .page-grid { gap: 5px; }
+}

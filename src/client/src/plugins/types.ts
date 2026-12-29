@@ -2,7 +2,7 @@ import type { ComponentType } from 'react'
 
 export const CMS_PLUGIN_API_VERSION = 1
 
-export type PluginNavigationGroup = 'workspace' | 'system'
+export type PluginNavigationGroup = 'workspace' | 'content' | 'system'
 export type PluginIcon = ComponentType<{ className?: string }>
 
 export interface CmsPluginNavigation {

@@ -17,3 +17,8 @@
 - Select active schema and content versions by appending activation records. Preserve all previous selections and versions.
 - Allocate version and activation numbers without updating stored counters. Build and validate each new version within one transaction.
 - Enforce these rules in PostgreSQL as well as application code. Development schema recreation and explicitly requested migration DDL are separate from application data mutations.
+
+## Interface wording
+
+- Avoid em and en dashes in UI text. Use a short hyphen or rephrase the sentence.
+- Use one publication action for the selected version. Show «Опубликовать» for a draft and «Снять с публикации» for the published version.

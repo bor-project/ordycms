@@ -129,7 +129,7 @@ export function SlotInspector({ draft, catalog, onChange, onCancel, block, index
       : <>
         <div className="designer-chips">
           <span>{definition.mode === 'grid' ? 'Сетка · ' + definition.columns : 'Список'}</span>
-          <span>Блоков · {definition.min}–{definition.max}</span>
+          <span>Блоков · {definition.min}-{definition.max}</span>
         </div>
         <button type="button" className="designer-link" onClick={() => setChanges(existing)}>Изменить общий тип области</button>
       </>}

@@ -7,6 +7,33 @@ public static class SchemaEndpoints
 {
     public static void MapSchemaAuthoringApi(this RouteGroupBuilder group)
     {
+        group.MapFieldApi();
+        group.MapGet("/pages", async (IPageReader reader, CancellationToken token) =>
+        {
+            var pages = await reader.ListAsync(token).ConfigureAwait(false);
+            return Results.Ok(pages);
+        });
+        group.MapPost("/pages", async (PageDefinition page, IPageWriter writer, CancellationToken token) =>
+        {
+            var schema = await writer.CreatePageAsync(page, token).ConfigureAwait(false);
+            var location = Location(schema);
+            return Results.Created(location, schema);
+        });
+        group.MapPost("/pages/{publicId:guid}/versions", async (
+            Guid publicId,
+            CreatePageVersionRequest request,
+            IPageWriter writer,
+            CancellationToken token) =>
+        {
+            var schema = await writer.RevisePageAsync(publicId, request, token).ConfigureAwait(false);
+            var location = Location(schema);
+            return Results.Created(location, schema);
+        });
+        group.MapGet("/widgets", async (IWidgetReader reader, CancellationToken token) =>
+        {
+            var widgets = await reader.ListAsync(token).ConfigureAwait(false);
+            return Results.Ok(widgets);
+        });
         group.MapGet("/schema-catalog", async (ISchemaReader reader, CancellationToken cancellationToken) =>
             Results.Ok(await reader.GetCatalogAsync(cancellationToken).ConfigureAwait(false)));
         group.MapGet("/models/{publicId:guid}", async (Guid publicId, ISchemaReader reader, CancellationToken cancellationToken) =>

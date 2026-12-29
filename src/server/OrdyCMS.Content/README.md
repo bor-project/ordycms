@@ -2,6 +2,25 @@
 
 `OrdyCMS.Content` provides `IContentReader`, `IContentWriter`, `ISchemaReader`, and `ISchemaWriter` through `AddContentModule`. Contracts contain DTOs and JSON input values, without EF entities or HTTP types. The ASP.NET Core adapter lives in `OrdyCMS.Api/Content`; register it with `AddContentApi`, `UseContentApiLimits`, and `MapContentApi`. PostgreSQL remains the normalized append-only store; the API does not persist JSON documents.
 
+## Field definitions
+
+`IFieldReader` and `IFieldWriter` use the same immutable version and publication history as schemas. The internal prefix `ordy_field_` is reserved for field definitions. The public code starts with a lowercase ASCII letter, uses lowercase letters, digits and underscores, and is limited to 117 characters. Code and kind are immutable. Settings are persisted as shared nodes and edges of the design graph.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/content/fields` | Read the latest and published definitions and their sequence numbers |
+| POST | `/api/content/fields` | Create the first draft from a FieldDefinition |
+| GET | `/api/content/fields/{publicId}/versions` | Read all immutable definitions, newest first |
+| POST | `/api/content/fields/{publicId}/versions` | Save a definition with baseVersion and expectedLatestVersion |
+| POST | `/api/content/fields/{publicId}/activations` | Publish a version or pass null to withdraw it, with expectedSequence |
+| GET | `/api/content/fields/{publicId}/usages` | Read placements in latest and published forms, including inherited fields |
+| GET | `/api/content/fields/targets` | List published widget and page types |
+| GET | `/api/content/fields/static-items?target=...` | List published static items matching the pinned target |
+
+A form member pins a field through `fieldRef: { publicId, version }`. A list rule has `id`, `min` and `max`. Field IDs use `publicId@version` at level 3. Widget and page targets use `modelPublicId@version:typeCode` at levels 2 and 1. Counts are strings and an empty maximum is unbounded. The item object includes a type discriminator and value, an optional static_id for a shared instance, and a conditional children_N array for each nested list rule at zero-based index N.
+
+Editor preferences, role selections, index and localization requests, custom validator keys, uniqueness, computed operations and public visibility are configuration metadata. They do not provision external plugins, authorization policies, database indexes or a public delivery layer. JSON values and schema settings are parsed for syntax. Full JSON Schema evaluation is outside the current validator.
+
 ## Reading
 
 | Method | Path | Result |
@@ -156,3 +175,19 @@ Create or revise a material with `layout.areas` in slot order. Send every slot, 
 For an independently versioned area create a material with the generated type, an empty root object, `layout.sharedType`, `layout.name` and one area with code `root`. Use `GET /api/content/model-versions/{id}/shared-areas` to list versions for that exact schema. In a compatible slot send `source` with `publicId` and `version` and an empty `blocks` array. The server verifies each reference and records the exact source revision. Activations never retarget an existing reference.
 
 Read the precise item revision to obtain `layout`. Revision lists are summaries. Resolve `contentValueId` and `settingsValueId` using the owning item's value batch endpoint. For a shared slot use `GET /api/content/items/{source.publicId}/revisions/{source.version}`, verify its `id` against `sourceRevisionId` and resolve that revision's values on the source item. Read slot dimensions from the immutable designer using the block and slot codes. Clients choose their rendering and responsive behavior.
+
+## Standalone widget types
+
+`GET /api/content/widgets` returns the latest name, public ID, code, number of fields and publication state of each widget. Use `activeName` and `activeVersion` to select the published version. Embedded elements remain part of the owning schema. The field target catalog exposes a published standalone root as `{publicId}@{version}:{code}`.
+
+Create a widget through `POST /api/content/models` with code `ordy_widget_{code}` and `designer.widget = { code, conditions }`. The root is an element form with one ordered group of fields. Each member has a distinct `fieldRef` containing the field public ID and exact version. Adding or changing a reference requires the published field version. Unchanged references can keep older versions. The existing model versions and activations endpoints handle edits and publication independently.
+
+A condition has `source`, `value`, `field` and `effect`. The two field codes belong to the same widget. A boolean source compares against the strings `true` and `false`. A choice source matches a selected API value. Missing and hidden sources never match. At least one show rule must match when present. A matching hide rule wins. A visible field is required by its field definition or a matching require rule. The API validates the resulting values of the pinned widget revision on both full writes and partial edits. Explicitly supplied hidden values are retained.
+
+## Page types
+
+Use `GET /api/content/pages` for the latest and published page summaries. Create a draft with `POST /api/content/pages`. The request contains `code`, `name` and an ordered `slots` array. Each slot contains a unique `code`, a `label`, the widget's `publicId`, its exact `version` as a string and a `width` of 1 to 12 columns. Up to 64 placements can share widget types while keeping independent values.
+
+Use `POST /api/content/pages/{publicId}/versions` with `baseVersion`, `expectedLatestVersion` and `page`. New or replaced placements require a published widget version. The server derives nested types and conditions from those versions. Reordering placements preserves unchanged types. Existing model read and activation endpoints serve page versions and publication history.
+
+Read the order and dimensions from `designer.page.slots`. Each slot code is a required object property of the document. Its value is validated against the pinned widget and its own conditional fields. Renderers can choose their own layout for each device.

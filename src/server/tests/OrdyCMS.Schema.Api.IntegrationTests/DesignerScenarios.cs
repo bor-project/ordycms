@@ -4,7 +4,7 @@ using System.Text.Json;
 using OrdyCMS.Content.Contracts;
 using static System.Net.HttpStatusCode;
 
-internal sealed class DesignerScenarios
+internal sealed partial class DesignerScenarios
 {
     private readonly HttpClient _client;
     private readonly CancellationToken _token;

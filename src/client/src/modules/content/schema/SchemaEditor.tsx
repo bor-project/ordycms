@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { ContentEditor } from '../components/ContentEditor.tsx'
 import { createDraft, validateDraft } from '../draft.ts'
 import type { FormField, FormType } from '../designer-contracts.ts'
@@ -9,7 +10,7 @@ import { FormCanvas, LayoutInspector } from './FormCanvas.tsx'
 import type { FormPanel } from './FormCanvas.tsx'
 import { GridDesigner } from './GridDesigner.tsx'
 import { Relations, TypeInspector } from './TypeInspector.tsx'
-import { getDesigner, getFields, kindLabels, previewSchema, roleLabels, typeUsages, withForm } from './designer.ts'
+import { formParts, getDesigner, getFields, kindLabels, previewSchema, roleLabels, typeUsages, withForm } from './designer.ts'
 import './schema-editor.css'
 
 export interface SchemaEditorProps {
@@ -33,9 +34,22 @@ const sections = [
 export function SchemaEditor({ value, catalog, onChange, disabled = false, issues = [], sessionKey = 'schema',
   onBusyChange, onPendingChange }: SchemaEditorProps) {
   const designer = getDesigner(value)
-  const [selected, setSelected] = useState('')
+  const [params] = useSearchParams()
+  const initial = designer.types.find(item => item.code === params.get('type'))
+  const highlight = params.get('focus')
+  const focused = !!initial && !!highlight && !!params.get('back')?.startsWith('/fields?')
+  const container = useRef<HTMLDivElement>(null)
+  const [selected, setSelected] = useState(() => value.types.find(t => t.code === initial?.code)?.key ?? '')
+  useEffect(() => {
+    if (!highlight) return
+    window.scrollTo(0, 0)
+    container.current?.querySelector('.designer-field-row.selected')?.scrollIntoView({ block: 'nearest' })
+  }, [highlight])
   const [view, setView] = useState<View>('form')
-  const [tab, setTab] = useState(0)
+  const [tab, setTab] = useState(() => Math.max(0, initial ? formParts(designer, initial)
+    .flatMap(part => part.tabs.map(tab => ({ tab, code: part.code })))
+    .findIndex(({ tab, code }) => code === (params.get('owner') ?? initial.code)
+      && tab.groups.some(group => group.fields.some(f => f.code === highlight))) : 0))
   const [gridField, setGridField] = useState('')
   const [panel, setPanel] = useState<Panel>()
   const [preview, setPreview] = useState(false)
@@ -90,6 +104,7 @@ export function SchemaEditor({ value, catalog, onChange, disabled = false, issue
     const property = source?.properties.find(item => item.code === field.code)
     const target = value.types.find(item => item.key === property?.typeKey)
     const area = designer.areas.find(item => item.code === field.areaType)
+    if (field.fieldRef) return 'Поле v' + field.fieldRef.version
     if (area) return area.mode === 'grid' ? 'Сетка блоков' : 'Список блоков'
     return designer.editors.find(item => item.code === field.editor)?.label
       ?? (target ? findForm(target.code)?.label ?? kindLabels[target.kind] : 'Нет типа')
@@ -99,10 +114,10 @@ export function SchemaEditor({ value, catalog, onChange, disabled = false, issue
   if (blockField && form) return <GridDesigner draft={value} catalog={catalog} field={blockField} form={form}
     onChange={onChange} onPendingChange={onPendingChange} onClose={() => setGridField('')} disabled={disabled} />
 
-  return <div className="schema-editor" data-schema-session={sessionKey}>
+  return <div className="schema-editor" ref={container} data-schema-session={sessionKey}>
     <Errors issues={relevant} />
-    <div className={'designer-layout' + (panel ? ' inspecting' : '')}>
-      <fieldset className="designer-card designer-tree" disabled={locked}>
+    <div className={'designer-layout' + (panel ? ' inspecting' : '') + (focused ? ' focused' : '')}>
+      {!focused && <fieldset className="designer-card designer-tree" disabled={locked}>
         <h3>Типы схемы</h3>
         {sections.map(([key, title]) => {
           const items = value.types.filter(item => (findForm(item.code)?.role ?? 'value') === key)
@@ -114,7 +129,7 @@ export function SchemaEditor({ value, catalog, onChange, disabled = false, issue
         })}
         <button type="button" className="schema-button" disabled={value.types.length >= catalog.limits.maxTypes}
           onClick={() => { setPreview(false); open({ kind: 'new' }) }}>+ Добавить тип</button>
-      </fieldset>
+      </fieldset>}
       <fieldset className="designer-card designer-canvas" disabled={locked}>
         {type ? <>
           <div className="designer-bar">
@@ -144,7 +159,7 @@ export function SchemaEditor({ value, catalog, onChange, disabled = false, issue
             {getFields(form).filter(item => item.areaType).map(item => <button key={item.code} type="button" className="designer-link"
               onClick={() => setGridField(item.code)}>{item.label} · {editorLabel(type.code, item)} ›</button>)}
           </> : preview && !relevant.length ? <Preview type={type} draft={value} catalog={catalog} close={() => setPreview(false)} />
-            : form ? <FormCanvas form={form} designer={designer} active={tab} setActive={setTab} selected={selectedField}
+            : form ? <FormCanvas form={form} designer={designer} active={tab} setActive={setTab} selected={selectedField ?? (form.code === initial?.code ? highlight ?? undefined : undefined)}
               onChange={changeForm} open={open} openType={select} openGrid={setGridField}
               preview={() => setPreview(true)} canPreview={!relevant.length} editorLabel={editorLabel} required={required} locked={locked} />
             : <ValueSummary type={type} draft={value} />}

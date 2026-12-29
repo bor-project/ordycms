@@ -1,6 +1,8 @@
 import type { ContentValueInput, Id, ScalarKind } from './contracts.ts'
 
 export interface Designer {
+  page?: import('./page-builder/contracts.ts').PageDefinition | null
+  widget?: import('./widgets/contracts.ts').WidgetDefinition | null
   types: FormType[]
   editors: FieldEditor[]
   blocks: BlockType[]
@@ -16,7 +18,7 @@ export interface FormType {
 }
 export interface FormTab { label: string; groups: FormGroup[] }
 export interface FormGroup { label: string; fields: FormField[] }
-export interface FormField { code: string; label: string; editor?: string | null; areaType?: string | null }
+export interface FormField { fieldRef?: { publicId: string; version: string } | null; code: string; label: string; editor?: string | null; areaType?: string | null }
 export interface FieldEditor { code: string; label: string; kind: ScalarKind; key: string }
 export interface AreaType {
   code: string

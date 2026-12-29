@@ -2,6 +2,9 @@ import type {
   ContentReplacement, ContentValueDto, ContentValueInput, ConstraintDto, DraftIssue,
   DraftNode, Id, LiteralDto, ModelSchemaDto, ScalarKind, ScalarValue, TypeSchemaDto,
 } from './contracts.ts'
+import type { FieldDefinition } from './fields/contracts.ts'
+import { validateValue } from './fields/settings.ts'
+import { hasWidgetValue, widgetFieldStates } from './widgets/runtime.ts'
 import { compareExactNumbers, isExactMultiple, isInt64, isSupportedDecimal } from './numeric.ts'
 
 const maxDepth = 64
@@ -21,23 +24,28 @@ function depthGuard(depth: number) {
   if (depth > maxDepth) throw new Error('Превышена допустимая глубина материала.')
 }
 
-export function createDraft(schema: ModelSchemaDto, typeId: Id, depth = 0): DraftNode {
+export function createDraft(schema: ModelSchemaDto, typeId: Id, depth = 0, field?: FieldDefinition): DraftNode {
   const types = schemaTypes(schema)
   let count = 0
-  function build(id: Id, level: number): DraftNode {
+  function build(id: Id, level: number, definition?: FieldDefinition): DraftNode {
     depthGuard(level)
     if (++count > maxNodes) throw new Error('Материал превышает допустимый размер редактора.')
     const type = findType(types, id)
     if (type.kind === 'object') {
-      const entries = type.properties.filter(property => property.isRequired)
-        .map(property => [property.code, build(property.typeDefinitionId, level + 1)] as const)
+      const entries = type.properties.filter(property => property.isRequired || property.field?.initial)
+        .map(property => [property.code, build(property.typeDefinitionId, level + 1, property.field)] as const)
       return { typeId: id, kind: 'object', properties: Object.fromEntries(entries) }
     }
-    if (type.kind === 'array') return { typeId: id, kind: 'array', items: [] }
-    const initial = type.enumeration?.[0]?.value ?? (type.kind === 'boolean' ? false : type.kind === 'integer' || type.kind === 'decimal' ? '0' : '')
+    if (type.kind === 'array') {
+      const items = definition?.many && definition.initial && type.itemTypeId
+        ? [build(type.itemTypeId, level + 1, definition)] : []
+      return { typeId: id, kind: 'array', items }
+    }
+    const fallback = type.enumeration?.[0]?.value ?? (type.kind === 'boolean' ? false : type.kind === 'integer' || type.kind === 'decimal' ? '0' : '')
+    const initial = definition?.initial ? type.kind === 'boolean' ? definition.initial === 'true' : definition.initial : fallback
     return { typeId: id, kind: type.kind, value: initial }
   }
-  return build(typeId, depth)
+  return build(typeId, depth, field)
 }
 
 export function draftFromGraph(rootId: Id, values: ReadonlyMap<Id, ContentValueDto>, schema: ModelSchemaDto): DraftNode {
@@ -255,27 +263,39 @@ export function validateDraft(draft: DraftNode, schema: ModelSchemaDto): DraftIs
       }
     }
   }
-  function visit(node: DraftNode, expectedType: Id, path: string[], depth: number) {
+  function visit(node: DraftNode, expectedType: Id, path: string[], depth: number, field?: FieldDefinition, recheck = false) {
     if (depth > maxDepth || ++visited > maxNodes) { add(path, 'Превышен допустимый размер материала.'); return }
     const type = types.get(expectedType)
     if (!type || node.typeId !== expectedType || node.kind !== type.kind) { add(path, 'Тип значения не соответствует схеме.'); return }
-    if (canReuse(node)) return
+    if (!recheck && canReuse(node)) return
     if (node.kind === 'object') {
+      const states = widgetFieldStates(schema, type, node, path)
       const definitions = new Map(type.properties.map(property => [property.code, property]))
       for (const property of type.properties) {
-        if (property.isRequired && !Object.hasOwn(node.properties, property.code)) add([...path, property.code], 'Обязательное свойство отсутствует.')
+        if (Object.hasOwn(node.properties, property.code)) continue
+        const state = states?.get(property.code)
+        if (state?.required) add([...path, property.code], 'Добавьте обязательное поле.')
+        else if (!state && property.isRequired) add([...path, property.code], 'Обязательное свойство отсутствует.')
       }
       for (const [code, child] of Object.entries(node.properties)) {
         const property = definitions.get(code)
         if (!property) { add([...path, code], 'Свойство отсутствует в схеме.'); continue }
-        visit(child, property.typeDefinitionId, [...path, code], depth + 1)
+        const state = states?.get(code)
+        const blank = state?.required && !hasWidgetValue(child)
+        if (blank) add([...path, code], child.kind === 'array' ? 'Добавьте хотя бы один элемент.' : 'Заполните поле.')
+        const binding = state?.visible === false || blank ? undefined : property.field
+        visit(child, property.typeDefinitionId, [...path, code], depth + 1, binding, state?.visible)
         constraints(child, property.constraints, [...path, code])
       }
     } else if (node.kind === 'array') {
       if (type.itemTypeId === null) add(path, 'Тип элемента массива отсутствует.')
-      else node.items.forEach((child, index) => visit(child, type.itemTypeId!, [...path, index.toString()], depth + 1))
+      else node.items.forEach((child, index) => visit(child, type.itemTypeId!, [...path, index.toString()], depth + 1, field?.many ? field : undefined, recheck && field?.many))
     } else {
       const value = node.value
+      if (field && (field.required && !String(value).trim() || ['date', 'point', 'email', 'json'].includes(field.kind))) {
+        const problem = validateValue(field, String(value))
+        if (problem) add(path, problem)
+      }
       if (node.kind === 'boolean') {
         if (typeof value !== 'boolean') add(path, 'Требуется логическое значение.')
       } else if (typeof value !== 'string') add(path, 'Требуется строковое значение.')

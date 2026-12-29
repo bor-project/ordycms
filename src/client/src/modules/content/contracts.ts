@@ -1,3 +1,4 @@
+import type { FieldDefinition } from './fields/contracts.ts'
 import type { Designer, LayoutDto, LayoutInput } from './designer-contracts.ts'
 
 export type Id = string
@@ -10,7 +11,7 @@ export interface ModelSummaryDto { id: Id; publicId: string; code: string; lates
 export interface ModelVersionDto { id: Id; version: string; createdAt: string }
 export interface ModelSchemaDto { id: Id; modelPublicId: string; version: string; types: TypeSchemaDto[]; designer?: Designer | null }
 export interface TypeSchemaDto { id: Id; code: string; kind: ValueKind; properties: PropertySchemaDto[]; itemTypeId: Id | null; constraints: ConstraintDto[]; enumeration: LiteralDto[] | null }
-export interface PropertySchemaDto { id: Id; code: string; typeDefinitionId: Id; isRequired: boolean; constraints: ConstraintDto[] }
+export interface PropertySchemaDto { field?: FieldDefinition; id: Id; code: string; typeDefinitionId: Id; isRequired: boolean; constraints: ConstraintDto[] }
 export interface ConstraintDto { code: string; argument: LiteralDto }
 export interface LiteralDto { kind: ScalarKind; value: ScalarValue }
 export interface ContentItemDto { name?: string | null; sharedType?: string | null; id: Id; publicId: string; latestVersion: string | null; activeVersion: string | null; activeSequence: string }

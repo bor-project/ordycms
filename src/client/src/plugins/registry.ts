@@ -79,7 +79,7 @@ function normalizeNavigation(
 
   const group = navigation.group ?? 'workspace'
   const order = navigation.order ?? 100
-  if (group !== 'workspace' && group !== 'system') {
+  if (group !== 'workspace' && group !== 'content' && group !== 'system') {
     throw new Error(`Route ${route.id} has an unsupported navigation group.`)
   }
   if (!Number.isFinite(order)) {

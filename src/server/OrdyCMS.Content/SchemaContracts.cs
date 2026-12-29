@@ -31,3 +31,8 @@ public sealed record CreateSchemaVersionRequest(
     string ExpectedLatestVersion,
     IReadOnlyList<SchemaTypeInput> Types,
     Designer? Designer = null);
+
+public sealed record CreatePageVersionRequest(
+    string BaseVersion,
+    string ExpectedLatestVersion,
+    PageDefinition Page);
