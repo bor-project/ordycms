@@ -93,6 +93,27 @@ test('navigation ordering is stable across registration order', () => {
   assert.deepEqual(createPluginRegistry([second, first]).navigation.map(item => item.pluginId), ['test.alpha', 'test.beta'])
 })
 
+test('property editors and block views are immutable and load on demand', async () => {
+  let calls = 0
+  const load = async () => { calls++; return { default: Page } }
+  const definition: CmsPlugin = {
+    ...plugin(),
+    routes: [],
+    propertyEditors: [{ key: 'blog.title', label: 'Title', kinds: ['text'], load }],
+    blockViews: [{ key: 'blog.card', label: 'Card', load }],
+  }
+  const registry = createPluginRegistry([definition])
+  assert.equal(calls, 0)
+  assert.deepEqual(registry.propertyEditors[0].kinds, ['text'])
+  assert.equal(Object.isFrozen(registry.propertyEditors[0].kinds), true)
+  assert.equal(Object.isFrozen(registry.blockViews[0]), true)
+  assert.equal((await registry.blockViews[0].load()).default, Page)
+  assert.equal((await registry.propertyEditors[0].load()).default, Page)
+  assert.equal(calls, 2)
+  assert.throws(() => createPluginRegistry([definition, { ...definition, id: 'other' }]), /duplicate property editor/)
+  assert.throws(() => createPluginRegistry([definition, { ...definition, id: 'other', propertyEditors: [] }]), /duplicate block view/)
+})
+
 test('a missing default export becomes a route error instead of an empty page', async () => {
   const definition = plugin()
   const registry = createPluginRegistry([{ ...definition, routes: [{ ...definition.routes[0], load: async () => ({}) as CmsPluginPage }] }])

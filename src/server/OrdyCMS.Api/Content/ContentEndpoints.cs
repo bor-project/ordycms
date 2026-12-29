@@ -49,6 +49,11 @@ public static class ContentEndpoints
             Results.Ok(await reader.ListModelsAsync(after, limit, cancellationToken).ConfigureAwait(false)));
         group.MapGet("/models/{publicId:guid}/versions", async (Guid publicId, IContentReader reader, CancellationToken cancellationToken, string? before = null, int limit = 50) =>
             Results.Ok(await reader.ListModelVersionsAsync(publicId, before, limit, cancellationToken).ConfigureAwait(false)));
+        group.MapGet("/model-versions/{id}/shared-areas", async (string id, IContentReader reader, CancellationToken token) =>
+        {
+            var areas = await reader.ListSharedAreasAsync(id, token).ConfigureAwait(false);
+            return Results.Ok(areas);
+        });
         group.MapGet("/model-versions/{id}", async (string id, IContentReader reader, CancellationToken cancellationToken) =>
             Results.Ok(await reader.GetModelVersionAsync(id, cancellationToken).ConfigureAwait(false)));
         group.MapPost("/models/{publicId:guid}/activations", async (Guid publicId, ActivationRequest request, IContentWriter writer, CancellationToken cancellationToken) =>

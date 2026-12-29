@@ -1,3 +1,5 @@
+import type { Designer, LayoutDto, LayoutInput } from './designer-contracts.ts'
+
 export type Id = string
 export type ScalarKind = 'text' | 'integer' | 'decimal' | 'boolean' | 'timestamp' | 'uuid' | 'binary'
 export type ValueKind = ScalarKind | 'object' | 'array'
@@ -6,20 +8,20 @@ export type ScalarValue = string | boolean
 export interface ContentPageDto<T> { items: T[]; nextCursor: string | null }
 export interface ModelSummaryDto { id: Id; publicId: string; code: string; latestVersion: string | null; activeVersion: string | null; activeSequence: string }
 export interface ModelVersionDto { id: Id; version: string; createdAt: string }
-export interface ModelSchemaDto { id: Id; modelPublicId: string; version: string; types: TypeSchemaDto[] }
+export interface ModelSchemaDto { id: Id; modelPublicId: string; version: string; types: TypeSchemaDto[]; designer?: Designer | null }
 export interface TypeSchemaDto { id: Id; code: string; kind: ValueKind; properties: PropertySchemaDto[]; itemTypeId: Id | null; constraints: ConstraintDto[]; enumeration: LiteralDto[] | null }
 export interface PropertySchemaDto { id: Id; code: string; typeDefinitionId: Id; isRequired: boolean; constraints: ConstraintDto[] }
 export interface ConstraintDto { code: string; argument: LiteralDto }
 export interface LiteralDto { kind: ScalarKind; value: ScalarValue }
-export interface ContentItemDto { id: Id; publicId: string; latestVersion: string | null; activeVersion: string | null; activeSequence: string }
-export interface ContentRevisionDto { id: Id; contentPublicId: string; version: string; modelVersionId: Id; typeDefinitionId: Id; rootValueId: Id; createdAt: string }
+export interface ContentItemDto { name?: string | null; sharedType?: string | null; id: Id; publicId: string; latestVersion: string | null; activeVersion: string | null; activeSequence: string }
+export interface ContentRevisionDto { id: Id; contentPublicId: string; version: string; modelVersionId: Id; typeDefinitionId: Id; rootValueId: Id; createdAt: string; layout?: LayoutDto | null }
 export interface ContentValueDto { id: Id; typeDefinitionId: Id; literal: LiteralDto | null; properties: ObjectMemberDto[]; items: ArrayItemDto[] }
 export interface ObjectMemberDto { propertyDefinitionId: Id; code: string; valueId: Id }
 export interface ArrayItemDto { position: number; valueId: Id }
 export interface ContentValueInput { value?: ScalarValue; properties?: Record<string, ContentValueInput>; items?: ContentValueInput[]; reuseValueId?: Id }
-export interface CreateContentRequest { modelVersionId: Id; typeDefinitionId: Id; root: ContentValueInput }
+export interface CreateContentRequest { modelVersionId: Id; typeDefinitionId: Id; root: ContentValueInput; layout?: LayoutInput | null }
 export interface ContentReplacement { path: string; value: ContentValueInput }
-export interface CreateRevisionRequest { baseVersion: string; expectedLatestVersion: string; changes: ContentReplacement[] }
+export interface CreateRevisionRequest { baseVersion: string; expectedLatestVersion: string; changes: ContentReplacement[]; layout?: LayoutInput | null }
 export interface ActivationRequest { version: string | null; expectedSequence: string }
 export interface ActivationDto { id: Id; sequence: string; version: string | null; createdAt: string }
 export interface ProblemDetails { status?: number; title?: string; detail?: string }

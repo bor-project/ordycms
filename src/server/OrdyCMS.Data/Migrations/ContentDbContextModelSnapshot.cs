@@ -16,7 +16,7 @@ partial class ContentDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261128153906_InitialContent";
+    public override string LastMigrationId => "20261229085403_InitialContent";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -463,6 +463,117 @@ partial class ContentDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("data_value", "content");
             });
 
+        modelBuilder.Entity("OrdyCMS.Data.Entity.DesignEdge", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint")
+                    .HasColumnName("id");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(id);
+
+                b.Property<long>("ChildId")
+                    .HasColumnType("bigint")
+                    .HasColumnName("child_id");
+
+                b.Property<string>("MemberName")
+                    .HasColumnType("text")
+                    .HasColumnName("member_name");
+
+                b.Property<long>("ParentId")
+                    .HasColumnType("bigint")
+                    .HasColumnName("parent_id");
+
+                b.Property<int>("Position")
+                    .HasColumnType("integer")
+                    .HasColumnName("position");
+
+                b.HasKey("Id")
+                    .HasName("design_edge_pkey");
+
+                b.HasIndex(new[] { "ChildId" }, "design_edge_child_idx");
+
+                b.HasIndex(new[] { "ParentId", "MemberName" }, "design_edge_name_idx")
+                    .IsUnique();
+
+                b.HasIndex(new[] { "ParentId", "Position" }, "design_edge_position_idx")
+                    .IsUnique();
+
+                b.ToTable("design_edge", "content", t =>
+                    {
+                        t.HasCheckConstraint("design_edge_name_check", "member_name <> ''");
+
+                        t.HasCheckConstraint("design_edge_position_check", "position >= 0");
+                    });
+            });
+
+        modelBuilder.Entity("OrdyCMS.Data.Entity.DesignNode", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint")
+                    .HasColumnName("id");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(id);
+
+                b.Property<bool?>("BooleanValue")
+                    .HasColumnType("boolean")
+                    .HasColumnName("boolean_value");
+
+                b.Property<int>("ChildCount")
+                    .HasColumnType("integer")
+                    .HasColumnName("child_count");
+
+                b.Property<long?>("DataValueId")
+                    .HasColumnType("bigint")
+                    .HasColumnName("data_value_id");
+
+                b.Property<byte[]>("Digest")
+                    .IsRequired()
+                    .HasColumnType("bytea")
+                    .HasColumnName("digest");
+
+                b.Property<int>("Height")
+                    .HasColumnType("integer")
+                    .HasColumnName("height");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("kind");
+
+                b.Property<long?>("NumberValue")
+                    .HasColumnType("bigint")
+                    .HasColumnName("number_value");
+
+                b.Property<long?>("SourceRevisionId")
+                    .HasColumnType("bigint")
+                    .HasColumnName("source_revision_id");
+
+                b.Property<string>("TextValue")
+                    .HasColumnType("text")
+                    .HasColumnName("text_value");
+
+                b.HasKey("Id")
+                    .HasName("design_node_pkey");
+
+                b.HasIndex(new[] { "Digest" }, "design_node_digest_idx")
+                    .IsUnique();
+
+                b.HasIndex(new[] { "SourceRevisionId" }, "design_node_revision_idx");
+
+                b.HasIndex(new[] { "DataValueId" }, "design_node_value_idx");
+
+                b.ToTable("design_node", "content", t =>
+                    {
+                        t.HasCheckConstraint("design_node_children_check", "(child_count = 0 AND height = 0)\nOR (kind IN ('array', 'object') AND child_count > 0 AND height BETWEEN 1 AND 128)");
+
+                        t.HasCheckConstraint("design_node_digest_check", "octet_length(digest) = 32");
+
+                        t.HasCheckConstraint("design_node_value_check", "CASE num_nonnulls(text_value, number_value, boolean_value, data_value_id, source_revision_id)\n    WHEN 0 THEN kind IN ('array', 'object', 'null')\n    WHEN 1 THEN\n        (kind = 'text' AND text_value IS NOT NULL)\n        OR (kind = 'number' AND number_value IS NOT NULL)\n        OR (kind = 'boolean' AND boolean_value IS NOT NULL)\n        OR (kind = 'value' AND data_value_id IS NOT NULL)\n        OR (kind = 'source' AND source_revision_id IS NOT NULL)\n    ELSE false\nEND");
+                    });
+            });
+
         modelBuilder.Entity("OrdyCMS.Data.Entity.EnumerationItem", b =>
             {
                 var id = b.Property<long>("Id")
@@ -798,6 +909,34 @@ partial class ContentDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("OrdyCMS.Data.Entity.ModelDesign", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint")
+                    .HasColumnName("id");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(id);
+
+                b.Property<long>("ModelVersionId")
+                    .HasColumnType("bigint")
+                    .HasColumnName("model_version_id");
+
+                b.Property<long>("RootNodeId")
+                    .HasColumnType("bigint")
+                    .HasColumnName("root_node_id");
+
+                b.HasKey("Id")
+                    .HasName("model_design_pkey");
+
+                b.HasIndex(new[] { "RootNodeId" }, "model_design_root_idx");
+
+                b.HasIndex(new[] { "ModelVersionId" }, "model_design_version_idx")
+                    .IsUnique();
+
+                b.ToTable("model_design", "content");
+            });
+
         modelBuilder.Entity("OrdyCMS.Data.Entity.ModelType", b =>
             {
                 var id = b.Property<long>("Id")
@@ -983,6 +1122,47 @@ partial class ContentDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("property_definition", "content", t =>
                     {
                         t.HasCheckConstraint("property_definition_code_check", "code ~ '^[a-z][a-z0-9_]*$'");
+                    });
+            });
+
+        modelBuilder.Entity("OrdyCMS.Data.Entity.RevisionLayout", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint")
+                    .HasColumnName("id");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(id);
+
+                b.Property<long>("ContentRevisionId")
+                    .HasColumnType("bigint")
+                    .HasColumnName("content_revision_id");
+
+                b.Property<string>("Name")
+                    .HasColumnType("text")
+                    .HasColumnName("name");
+
+                b.Property<long>("RootNodeId")
+                    .HasColumnType("bigint")
+                    .HasColumnName("root_node_id");
+
+                b.Property<string>("SharedType")
+                    .HasColumnType("text")
+                    .HasColumnName("shared_type");
+
+                b.HasKey("Id")
+                    .HasName("revision_layout_pkey");
+
+                b.HasIndex(new[] { "ContentRevisionId" }, "revision_layout_revision_idx")
+                    .IsUnique();
+
+                b.HasIndex(new[] { "RootNodeId" }, "revision_layout_root_idx");
+
+                b.HasIndex(new[] { "SharedType" }, "revision_layout_shared_idx");
+
+                b.ToTable("revision_layout", "content", t =>
+                    {
+                        t.HasCheckConstraint("revision_layout_type_check", "shared_type ~ '^[a-z][a-z0-9_]*$'");
                     });
             });
 
@@ -1336,6 +1516,42 @@ partial class ContentDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("TypeDefinition");
             });
 
+        modelBuilder.Entity("OrdyCMS.Data.Entity.DesignEdge", b =>
+            {
+                b.HasOne("OrdyCMS.Data.Entity.DesignNode", "Child")
+                    .WithMany("DesignEdgeChildren")
+                    .HasForeignKey("ChildId")
+                    .IsRequired()
+                    .HasConstraintName("design_edge_child_id_fkey");
+
+                b.HasOne("OrdyCMS.Data.Entity.DesignNode", "Parent")
+                    .WithMany("DesignEdgeParents")
+                    .HasForeignKey("ParentId")
+                    .IsRequired()
+                    .HasConstraintName("design_edge_parent_id_fkey");
+
+                b.Navigation("Child");
+
+                b.Navigation("Parent");
+            });
+
+        modelBuilder.Entity("OrdyCMS.Data.Entity.DesignNode", b =>
+            {
+                b.HasOne("OrdyCMS.Data.Entity.DataValue", "DataValue")
+                    .WithMany("DesignNodes")
+                    .HasForeignKey("DataValueId")
+                    .HasConstraintName("design_node_data_value_id_fkey");
+
+                b.HasOne("OrdyCMS.Data.Entity.ContentRevision", "SourceRevision")
+                    .WithMany("DesignNodes")
+                    .HasForeignKey("SourceRevisionId")
+                    .HasConstraintName("design_node_source_revision_id_fkey");
+
+                b.Navigation("DataValue");
+
+                b.Navigation("SourceRevision");
+            });
+
         modelBuilder.Entity("OrdyCMS.Data.Entity.EnumerationItem", b =>
             {
                 b.HasOne("OrdyCMS.Data.Entity.LiteralValue", "LiteralValue")
@@ -1473,6 +1689,25 @@ partial class ContentDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("ModelVersion");
             });
 
+        modelBuilder.Entity("OrdyCMS.Data.Entity.ModelDesign", b =>
+            {
+                b.HasOne("OrdyCMS.Data.Entity.ModelVersion", "ModelVersion")
+                    .WithOne("ModelDesign")
+                    .HasForeignKey("OrdyCMS.Data.Entity.ModelDesign", "ModelVersionId")
+                    .IsRequired()
+                    .HasConstraintName("model_design_model_version_id_fkey");
+
+                b.HasOne("OrdyCMS.Data.Entity.DesignNode", "RootNode")
+                    .WithMany("ModelDesigns")
+                    .HasForeignKey("RootNodeId")
+                    .IsRequired()
+                    .HasConstraintName("model_design_root_node_id_fkey");
+
+                b.Navigation("ModelVersion");
+
+                b.Navigation("RootNode");
+            });
+
         modelBuilder.Entity("OrdyCMS.Data.Entity.ModelType", b =>
             {
                 b.HasOne("OrdyCMS.Data.Entity.ModelVersion", "ModelVersion")
@@ -1583,6 +1818,25 @@ partial class ContentDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("ValueType");
             });
 
+        modelBuilder.Entity("OrdyCMS.Data.Entity.RevisionLayout", b =>
+            {
+                b.HasOne("OrdyCMS.Data.Entity.ContentRevision", "ContentRevision")
+                    .WithOne("RevisionLayout")
+                    .HasForeignKey("OrdyCMS.Data.Entity.RevisionLayout", "ContentRevisionId")
+                    .IsRequired()
+                    .HasConstraintName("revision_layout_content_revision_id_fkey");
+
+                b.HasOne("OrdyCMS.Data.Entity.DesignNode", "RootNode")
+                    .WithMany("RevisionLayouts")
+                    .HasForeignKey("RootNodeId")
+                    .IsRequired()
+                    .HasConstraintName("revision_layout_root_node_id_fkey");
+
+                b.Navigation("ContentRevision");
+
+                b.Navigation("RootNode");
+            });
+
         modelBuilder.Entity("OrdyCMS.Data.Entity.TypeConstraint", b =>
             {
                 b.HasOne("OrdyCMS.Data.Entity.LiteralValue", "ArgumentValue")
@@ -1668,6 +1922,10 @@ partial class ContentDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("ContentRoot");
 
                 b.Navigation("DataValues");
+
+                b.Navigation("DesignNodes");
+
+                b.Navigation("RevisionLayout");
             });
 
         modelBuilder.Entity("OrdyCMS.Data.Entity.DataValue", b =>
@@ -1678,9 +1936,22 @@ partial class ContentDbContextModelSnapshot : ModelSnapshot
 
                 b.Navigation("ContentRoots");
 
+                b.Navigation("DesignNodes");
+
                 b.Navigation("ObjectMemberMemberValues");
 
                 b.Navigation("ObjectMemberObjectValues");
+            });
+
+        modelBuilder.Entity("OrdyCMS.Data.Entity.DesignNode", b =>
+            {
+                b.Navigation("DesignEdgeChildren");
+
+                b.Navigation("DesignEdgeParents");
+
+                b.Navigation("ModelDesigns");
+
+                b.Navigation("RevisionLayouts");
             });
 
         modelBuilder.Entity("OrdyCMS.Data.Entity.LiteralValue", b =>
@@ -1720,6 +1991,8 @@ partial class ContentDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("ContentRevisions");
 
                 b.Navigation("ModelActivations");
+
+                b.Navigation("ModelDesign");
 
                 b.Navigation("ModelTypes");
 

@@ -38,9 +38,11 @@ internal sealed class ContentWriter : IContentWriter
         var builder = new ContentGraphBuilder(database, revision, 0, _options);
         var value = await builder.BuildAsync(request.Root, typeId, 0, cancellationToken).ConfigureAwait(false);
         var root = AddRoot(database, revision, value);
-        await database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        var layouts = new LayoutBuilder(database, builder, revision, _options);
+        var layout = await layouts.SaveAsync(request.Layout, null, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return Describe(revision, item.PublicId, root.RootValueId);
+        var result = Describe(revision, item.PublicId, root.RootValueId);
+        return result with { Layout = layout };
     }
 
     public async Task<ContentRevisionDto> ReviseAsync(Guid publicId, CreateRevisionRequest request, CancellationToken cancellationToken)
@@ -63,7 +65,7 @@ internal sealed class ContentWriter : IContentWriter
         }
         var basis = await database.ContentRoots.AsNoTracking()
             .Where(root => root.ContentRevision.ContentItemId == itemId && root.ContentRevision.Version == baseVersion)
-            .Select(root => new RevisionBasis(root.ContentRevision.ModelVersionId, root.ContentRevision.TypeDefinitionId, root.RootValueId))
+            .Select(root => new RevisionBasis(root.ContentRevisionId, root.ContentRevision.ModelVersionId, root.ContentRevision.TypeDefinitionId, root.RootValueId))
             .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
             ?? throw new ContentRequestException(ContentError.NotFound, "The base content version does not exist.");
         var revision = new ContentRevision { ContentItemId = itemId, ModelVersionId = basis.ModelVersionId, TypeDefinitionId = basis.TypeDefinitionId };
@@ -72,9 +74,11 @@ internal sealed class ContentWriter : IContentWriter
             ? ContentGraphValue.Existing(basis.RootValueId)
             : await builder.ReplaceAsync(basis.RootValueId, replacements, 0, cancellationToken).ConfigureAwait(false);
         var root = AddRoot(database, revision, value);
-        await database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        var layouts = new LayoutBuilder(database, builder, revision, _options);
+        var layout = await layouts.SaveAsync(request.Layout, basis.Id, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return Describe(revision, publicId, root.RootValueId);
+        var result = Describe(revision, publicId, root.RootValueId);
+        return result with { Layout = layout };
     }
 
     public async Task<ActivationDto> ActivateContentAsync(Guid publicId, ActivationRequest request, CancellationToken cancellationToken)
@@ -170,5 +174,5 @@ internal sealed class ContentWriter : IContentWriter
         }
     }
 
-    private sealed record RevisionBasis(long ModelVersionId, long TypeDefinitionId, long RootValueId);
+    private sealed record RevisionBasis(long Id, long ModelVersionId, long TypeDefinitionId, long RootValueId);
 }

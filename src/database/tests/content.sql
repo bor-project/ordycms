@@ -302,6 +302,45 @@ SELECT pg_temp.expect_failure('unused literals cannot be deleted', $case$
     DELETE FROM content.literal_value WHERE id = pg_temp.test_id('unused')
 $case$);
 
+INSERT INTO content.data_value(id, content_revision_id, type_definition_id, literal_value_id) OVERRIDING SYSTEM VALUE
+VALUES (pg_temp.test_id('block_value'), pg_temp.test_id('page_revision'), pg_temp.test_id('type_short_text'), pg_temp.test_id('hello'));
+
+INSERT INTO content.design_node(id, digest, kind, height, child_count) OVERRIDING SYSTEM VALUE VALUES
+    (pg_temp.test_id('form_root'), sha256('form'), 'object', 1, 1),
+    (pg_temp.test_id('empty_list'), sha256('list'), 'array', 0, 0),
+    (pg_temp.test_id('layout_root'), sha256('layout'), 'object', 1, 2);
+INSERT INTO content.design_node(id, digest, kind, height, child_count, data_value_id) OVERRIDING SYSTEM VALUE
+VALUES (pg_temp.test_id('block_ref'), sha256('value'), 'value', 0, 0, pg_temp.test_id('block_value'));
+INSERT INTO content.design_node(id, digest, kind, height, child_count, source_revision_id) OVERRIDING SYSTEM VALUE
+VALUES (pg_temp.test_id('area_ref'), sha256('source'), 'source', 0, 0, pg_temp.test_id('scalar_revision'));
+INSERT INTO content.design_edge(parent_id, position, member_name, child_id) VALUES
+    (pg_temp.test_id('form_root'), 0, 'types', pg_temp.test_id('empty_list')),
+    (pg_temp.test_id('layout_root'), 0, 'contentValueId', pg_temp.test_id('block_ref')),
+    (pg_temp.test_id('layout_root'), 1, 'sourceRevisionId', pg_temp.test_id('area_ref'));
+INSERT INTO content.model_design(model_version_id, root_node_id) VALUES
+    (pg_temp.test_id('model'), pg_temp.test_id('form_root'));
+INSERT INTO content.revision_layout(content_revision_id, root_node_id, shared_type, name) VALUES
+    (pg_temp.test_id('scalar_revision'), pg_temp.test_id('form_root'), 'menu', 'Menu');
+INSERT INTO content.revision_layout(content_revision_id, root_node_id) VALUES
+    (pg_temp.test_id('page_revision'), pg_temp.test_id('layout_root'));
+
+SELECT pg_temp.expect_failure('design nodes cannot gain new positions', $case$
+    INSERT INTO content.design_edge(parent_id, position, member_name, child_id)
+    VALUES (pg_temp.test_id('form_root'), 1, 'editors', pg_temp.test_id('empty_list'))
+$case$);
+SELECT pg_temp.expect_failure('design nodes reject a cycle', $case$
+    INSERT INTO content.design_edge(parent_id, position, member_name, child_id)
+    VALUES (pg_temp.test_id('layout_root'), 0, 'cycle', pg_temp.test_id('layout_root'))
+$case$);
+SELECT pg_temp.expect_failure('design nodes require all declared edges', $case$
+    INSERT INTO content.design_node(digest, kind, height, child_count)
+    VALUES (sha256('missing'), 'object', 1, 1)
+$case$);
+SELECT pg_temp.expect_failure('layouts reject direct values of other items', $case$
+    INSERT INTO content.revision_layout(content_revision_id, root_node_id)
+    VALUES (pg_temp.test_id('recursive_revision'), pg_temp.test_id('layout_root'))
+$case$);
+
 INSERT INTO content.model_activation(model_definition_id, model_version_id)
 VALUES (pg_temp.test_id('model_definition'), pg_temp.test_id('model'));
 INSERT INTO content.content_activation(content_item_id, content_revision_id)

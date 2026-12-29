@@ -1,6 +1,9 @@
+import { lazy } from 'react'
 import { CMS_PLUGIN_API_VERSION } from './types.ts'
 import type {
   CmsPlugin,
+  CmsBlockView,
+  CmsPropertyEditor,
   CmsPluginNavigation,
   PluginNavigationItem,
   PluginRegistry,
@@ -95,12 +98,43 @@ function normalizeNavigation(
   })
 }
 
+const scalarKinds = new Set(['text', 'integer', 'decimal', 'boolean', 'timestamp', 'uuid', 'binary'])
+
+function registerExtensions<T extends CmsBlockView | CmsPropertyEditor>(
+  definitions: readonly T[],
+  registry: T[],
+  kind: 'property editor' | 'block view',
+): readonly T[] {
+  return Object.freeze(definitions.map(definition => {
+    const { key } = definition
+    if (!identifierPattern.test(key) || registry.some(item => item.key === key)) {
+      throw new Error(`Invalid or duplicate ${kind} key: ${key}.`)
+    }
+    if (typeof definition.load !== 'function') {
+      throw new Error(`${kind} ${key} requires a component loader.`)
+    }
+    const label = requireText(definition.label, `Label for ${kind} ${key}`)
+    const item = { ...definition, label }
+    if (kind === 'property editor') {
+      if (!('kinds' in definition) || !Array.isArray(definition.kinds) || !definition.kinds.length
+        || definition.kinds.some(value => !scalarKinds.has(value))) {
+        throw new Error(`Property editor ${key} requires supported scalar kinds.`)
+      }
+      Object.assign(item, { kinds: Object.freeze([...definition.kinds]) })
+    }
+    registry.push(item)
+    return Object.freeze(item)
+  }))
+}
+
 export function createPluginRegistry(definitions: readonly CmsPlugin[]): PluginRegistry {
   const pluginIds = new Set<string>()
   const paths = new Set<string>()
   const plugins: RegisteredPlugin[] = []
   const routes: RegisteredPluginRoute[] = []
   const navigation: PluginNavigationItem[] = []
+  const propertyEditors: CmsPropertyEditor[] = []
+  const blockViews: CmsBlockView[] = []
 
   for (const definition of definitions) {
     if (!identifierPattern.test(definition.id)) {
@@ -159,6 +193,8 @@ export function createPluginRegistry(definitions: readonly CmsPlugin[]): PluginR
       version: requireText(definition.version, `Version for plugin ${definition.id}`),
       apiVersion: CMS_PLUGIN_API_VERSION,
       routes: Object.freeze(pluginRoutes),
+      propertyEditors: registerExtensions(definition.propertyEditors ?? [], propertyEditors, 'property editor'),
+      blockViews: registerExtensions(definition.blockViews ?? [], blockViews, 'block view'),
     }))
   }
 
@@ -167,5 +203,7 @@ export function createPluginRegistry(definitions: readonly CmsPlugin[]): PluginR
     plugins: Object.freeze(plugins),
     routes: Object.freeze(routes),
     navigation: Object.freeze(navigation),
+    propertyEditors: Object.freeze(propertyEditors.map(entry => Object.freeze({ ...entry, Component: lazy(entry.load) }))),
+    blockViews: Object.freeze(blockViews.map(entry => Object.freeze({ ...entry, Component: lazy(entry.load) }))),
   })
 }

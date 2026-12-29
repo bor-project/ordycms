@@ -27,11 +27,11 @@
       "type": "shell",
       "command": "npm",
       "windows": {
-        "command": "${env:ProgramFiles}/nodejs/npm.cmd",
+        "command": "npm.cmd",
         "options": {
           "cwd": "${workspaceFolder}/src/client",
           "env": {
-            "PATH": "${env:ProgramFiles}/nodejs;${env:PATH}"
+            "PATH": "${workspaceFolder}/.local/node;${env:ProgramFiles}/nodejs;${env:PATH}"
           }
         }
       },

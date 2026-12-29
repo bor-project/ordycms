@@ -48,13 +48,14 @@ export default function SchemasPage() {
     const timeout = window.setTimeout(() => setNotice(''), 8_000)
     return () => window.clearTimeout(timeout)
   }, [notice])
+  const editing = creating || !!publicId
   return (
-    <section className="content-workspace" aria-label="Схемы контента">
-      <div className="content-heading"><div><span className="content-eyebrow">Структура контента</span><h1>Схемы</h1></div>
+    <section className={`content-workspace schema-workspace${editing ? ' editing' : ''}`} aria-label="Схемы контента">
+      <div className="content-heading">{editing ? <button type="button" className="designer-link" onClick={() => setParams({})}>‹ Список схем</button> : <div><span className="content-eyebrow">Структура контента</span><h1>Схемы</h1></div>}
         <button type="button" className="content-action primary" onClick={() => setParams({ new: '1' })}>Новая схема</button></div>
       {notice && <div className="content-notice" role="status">{notice}</div>}
       <div className="content-layout schema-workspace-layout">
-        <aside className="content-inventory" aria-label="Схемы">
+        {!editing && <aside className="content-inventory" aria-label="Схемы">
           <div className="content-inventory-heading"><h2>Схемы</h2><span>{rows.length}{models.hasNextPage ? '+' : ''}</span></div>
           <label className="content-search-label"><span className="sr-only">Найти схему</span><input className="content-search" placeholder="Найти схему" value={filter} onChange={event => setFilter(event.target.value)} /></label>
           {models.isPending ? <Loading /> : <>
@@ -69,7 +70,7 @@ export default function SchemasPage() {
             </div>
             {models.hasNextPage && <button type="button" className="content-action content-load-more" disabled={models.isFetchingNextPage} onClick={() => void models.fetchNextPage()}>Ещё схемы</button>}
           </>}
-        </aside>
+        </aside>}
         <div className="content-detail schema-detail">
           {catalog.isPending ? <Loading /> : catalog.isError ? <ErrorState error={catalog.error} retry={() => void catalog.refetch()} /> : creating ? (
             <SchemaSession key={`new:${discardSequence}`} catalog={catalog.data} onDirty={onDirty} onBusy={onBusy} onSaved={onSaved} />
@@ -158,6 +159,7 @@ function SchemaSession({ catalog, basis, model, disabled = false, onDirty, onBus
   const queryClient = useQueryClient()
   const [original] = useState(() => basis && model ? fromSchema(basis, model.code) : newSchemaDraft())
   const [draft, setDraft] = useState<SchemaDraft>(original)
+  const [pendingEdit, setPendingEdit] = useState(false)
   const [expectedLatest] = useState(() => basis ? BigInt(model?.latestVersion ?? '0') > BigInt(basis.version) ? model!.latestVersion! : basis.version : '0')
   const [fileBusy, setFileBusy] = useState(false)
   const creating = !basis
@@ -165,8 +167,8 @@ function SchemaSession({ catalog, basis, model, disabled = false, onDirty, onBus
   const dirty = !schemaDraftEquals(original, draft)
   const issues = useMemo(() => validateSchemaDraft(draft, catalog, creating), [draft, catalog, creating])
   const save = useMutation({ mutationFn: () => basis ? createSchemaVersion(basis.modelPublicId, {
-    baseVersion: basis.version, expectedLatestVersion: expectedLatest, types: toSchemaTypes(draft),
-  }) : createSchema({ code: draft.code, types: toSchemaTypes(draft) }),
+    baseVersion: basis.version, expectedLatestVersion: expectedLatest, types: toSchemaTypes(draft), designer: draft.designer,
+  }) : createSchema({ code: draft.code, types: toSchemaTypes(draft), designer: draft.designer }),
     onMutate: () => { onSaving?.(true); onBusy(`schema-save:${sessionKey}`, true) },
     onSuccess: result => { onSaving?.(false); onBusy(`schema-save:${sessionKey}`, false); onDirty(false); onSaved(result, creating) },
     onError: error => {
@@ -183,24 +185,25 @@ function SchemaSession({ catalog, basis, model, disabled = false, onDirty, onBus
   const change = (next: SchemaDraft) => { setDraft(next); onDirty(!schemaDraftEquals(original, next)); save.reset() }
   const codeIssues = issues.filter(issue => issue.path === '/code')
   const restoring = !!basis && !dirty && basis.version !== expectedLatest
-  const canSave = !disabled && !save.isPending && !fileBusy && issues.length === 0 && (creating || dirty || restoring)
+  const canSave = !pendingEdit && !disabled && !save.isPending && !fileBusy && issues.length === 0 && (creating || dirty || restoring)
   return <>
-    {creating && <header className="content-detail-heading"><div><span className="content-eyebrow">Создание</span><h2>Новая схема</h2></div></header>}
-    <form className="content-edit-form schema-edit-form" onSubmit={event => { event.preventDefault(); if (canSave) save.mutate() }}>
-      <label className="schema-code-label">Код схемы<input aria-label="Код схемы" className="content-search" value={draft.code} maxLength={catalog.limits.maxCodeLength}
-        readOnly={!creating} disabled={disabled || save.isPending || fileBusy} aria-invalid={codeIssues.length > 0 || undefined}
-        onChange={event => change({ ...draft, code: event.target.value })} placeholder="articles" autoComplete="off" spellCheck={false} /></label>
-      {codeIssues.map((issue, index) => <p key={index} className="content-field-error" role="alert">{issue.message}</p>)}
-      <SchemaEditor value={draft} catalog={catalog} onChange={change} disabled={disabled || save.isPending} issues={issues}
-        sessionKey={sessionKey} onBusyChange={value => { setFileBusy(value); onFileBusy?.(value); onBusy(`schema-file:${sessionKey}`, value) }} />
+    <div className="content-edit-form schema-edit-form">
+      <div className="designer-session">
+      {creating && <label className="schema-code-label">Код схемы<input aria-label="Код схемы" className="content-search" value={draft.code} maxLength={catalog.limits.maxCodeLength}
+        readOnly={!creating} disabled={pendingEdit || disabled || save.isPending || fileBusy} aria-invalid={draft.code && codeIssues.length > 0 || undefined}
+        onChange={event => change({ ...draft, code: event.target.value })} placeholder="articles" autoComplete="off" spellCheck={false} /></label>}
+      {draft.code && codeIssues.map((issue, index) => <p key={index} className="content-field-error" role="alert">{issue.message}</p>)}
+      <footer className="content-form-actions"><span className="content-draft-status" role="status">{save.isPending ? 'Сохранение…' : dirty ? 'Есть изменения' : basis ? `Версия ${basis.version}` : ''}</span>
+        <button type="button" className="content-action" disabled={pendingEdit || !dirty || save.isPending || fileBusy || disabled} onClick={() => change(original)}>Сбросить</button>
+        <button type="button" className="content-action primary" disabled={!canSave} onClick={() => save.mutate()}>{save.isPending ? 'Сохранение…' : creating ? 'Создать схему' : restoring ? 'Восстановить версию' : 'Сохранить версию'}</button>
+      </footer>
+      </div>
       {save.isError && <ErrorState error={save.error} message={creating && isContentConflict(save.error) ? 'Схема с таким кодом уже существует.' : undefined}>
         {!creating && isContentConflict(save.error) && onLatest && <button type="button" className="content-action" onClick={onLatest}>Открыть последнюю</button>}
       </ErrorState>}
-      <footer className="content-form-actions"><span className="content-draft-status" role="status">{save.isPending ? 'Сохранение…' : dirty ? 'Есть изменения' : basis ? `Версия ${basis.version}` : ''}</span>
-        <button type="button" className="content-action" disabled={!dirty || save.isPending || fileBusy || disabled} onClick={() => change(original)}>Сбросить</button>
-        <button type="submit" className="content-action primary" disabled={!canSave}>{save.isPending ? 'Сохранение…' : creating ? 'Создать схему' : restoring ? 'Восстановить версию' : 'Сохранить версию'}</button>
-      </footer>
-    </form>
+      <SchemaEditor value={draft} onPendingChange={pending => { setPendingEdit(pending); onDirty(pending || dirty) }} catalog={catalog} onChange={change} disabled={disabled || save.isPending} issues={issues}
+        sessionKey={sessionKey} onBusyChange={value => { setFileBusy(value); onFileBusy?.(value); onBusy(`schema-file:${sessionKey}`, value) }} />
+    </div>
   </>
 }
 

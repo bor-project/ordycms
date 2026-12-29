@@ -147,6 +147,8 @@ try
     Ensure(creates.Count(status => status == HttpStatusCode.Created) == 1 && creates.Count(status => status == HttpStatusCode.Conflict) == 1,
         "Concurrent schema creation did not preserve model-code uniqueness.");
     Console.WriteLine("PASS: concurrent revisions and duplicate-code creation commit one winner and return one HTTP 409.");
+    var designer = new DesignerScenarios(client, token);
+    await designer.RunAsync().ConfigureAwait(false);
     await VerifySemanticReuseAsync(client, token).ConfigureAwait(false);
     await VerifyPerformanceAsync(client, token).ConfigureAwait(false);
     Console.WriteLine("All schema authoring API integration checks passed.");

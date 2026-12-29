@@ -24,7 +24,7 @@ Checks, fixed catalog seeds, and supplemental defaults belong to `Model/ContentD
 
 ## Append-only model
 
-All 29 content tables use `id bigint GENERATED ALWAYS AS IDENTITY` primary keys. Internal identifiers are `bigint`; catalog codes retain unique semantic keys. `model_definition.public_id` and `content_item.public_id` are stable external UUIDs. Identity sequences allow gaps and do not order concurrent commits or servers.
+All 33 content tables use `id bigint GENERATED ALWAYS AS IDENTITY` primary keys. Internal identifiers are `bigint`; catalog codes retain unique semantic keys. `model_definition.public_id` and `content_item.public_id` are stable external UUIDs. Identity sequences allow gaps and do not order concurrent commits or servers.
 
 Every application model table accepts INSERT only. Statement triggers reject UPDATE, DELETE, and TRUNCATE, including statements matching no rows. ContentDbContext also rejects tracked Modified and Deleted entities. Migration history in `content_migrations` is infrastructure outside this application model. Recreating owned development schemas is a DDL operation, separate from application writes.
 
@@ -36,6 +36,7 @@ Every application model table accepts INSERT only. Statement triggers reject UPD
 | Enumeration | `type_enumeration`, `enumeration_item` |
 | Primitive payloads | `literal_value`, `literal_text`, `literal_integer`, `literal_decimal`, `literal_boolean`, `literal_timestamp`, `literal_uuid`, `literal_binary` |
 | Content | `content_item`, `content_revision`, `content_activation`, `data_value`, `content_root`, `object_member`, `array_item` |
+| Forms and layouts | `model_design`, `revision_layout`, `design_node`, `design_edge` |
 
 ## Schema versions
 
@@ -53,11 +54,21 @@ Enumeration duplicate checks use native PostgreSQL `GROUP BY (type_definition_id
 
 `content_item` is the stable instance identity. Each `content_revision` fixes its own version number, `model_version_id`, root type, creation time, and creation transaction. `content_root` associates it with a root value. A newer revision can select an older complete root without cloning it.
 
-`data_value.content_revision_id` records the revision that created the value. It does not make the value exclusive to that revision. Object and array edges can reference earlier values of the same content item when the exact expected type matches. A new revision can reuse old subtrees, including their literals and edges. Cross-item containment is rejected. Cross-item references are a separate future feature.
+`data_value.content_revision_id` records the revision that created the value. It does not make the value exclusive to that revision. Object and array edges can reference earlier values of the same content item when the exact expected type matches. A new revision can reuse old subtrees, including their literals and edges. Cross-item containment is rejected. Shared areas use explicit links between revisions.
 
 To edit text in one widget, append a literal and value for the new text, append the widget value with its changed edge, and append the affected ancestors up to the new root. Sibling values and their descendants retain their identifiers. Edge rows for a new parent describe its selected children; shared children are not copied. `IContentWriter` and the content revision HTTP endpoint build this changed path from submitted replacements. Callers can also select existing child identifiers through `reuseValueId` when replacing a parent.
 
 New nodes and edges can be inserted only in their origin revision's creating transaction. Deferred validation checks new or same-transaction shared nodes, while previously committed immutable subtrees form validation boundaries. It checks expected types, membership, required properties, scalar payloads, constraints, enumeration values, array positions, reachability, and containment cycles. The graph may be a DAG; content containment cycles are rejected. Complete the transaction before `SET CONSTRAINTS ALL IMMEDIATE`. Subsequent INSERTs are still revalidated, including changes to schemas used by content created in the same transaction.
+
+## Forms, layouts and shared areas
+
+A model version can own a `model_design` root for form tabs, groups, fields, block definitions and named area types. A content revision independently owns a `revision_layout` root for actual placements. A missing root preserves the original schema and material format.
+
+`design_node` holds one typed primitive, a reference, or a container. Ordered `design_edge` rows connect containers to their children. Object edges have unique names, array edges have positions, and both use contiguous zero-based ordering. Child height must be smaller than parent height. A deferred constraint checks each container has its declared child count. The combination of fixed counts, unique positions, bounds checks and insert-only triggers prevents later extension of a saved node. Only a version's creation transaction can attach its root.
+
+The writer computes SHA-256 fingerprints of typed primitives and ordered child fingerprints, batches missing nodes in key order and creates edges only for newly allocated parents. PostgreSQL resolves concurrent inserts through the unique fingerprint index. Reordering two blocks keeps their existing placement and payload nodes. Changed paths acquire new ancestors. A revision that edits only regular fields reuses the whole previous layout root.
+
+A placement's content and settings point to `data_value` by foreign key. These additional roots participate in deferred content validation, including reachability and property constraints. A local area takes its rules from the schema and has independent placements. A shared area has its own `content_item`, revision history, type and name. The referencing layout stores a foreign key to one exact revision of that area. The referenced revision must belong to another item on the same model version. The API derives the source public ID and version from that revision. Activation changes no stored reference.
 
 ## Active version selection
 
@@ -87,13 +98,13 @@ Version and activation numbers are allocated after a transaction-level advisory 
 
 Use READ COMMITTED for the default write workflow. Stronger isolation can return serialization or uniqueness errors and requires retrying the complete transaction. Multi-object writes should acquire locks consistently and retry after deadlocks. Runtime DML roles must not own tables, disable triggers, or execute schema DDL.
 
-Each primitive literal has exactly one typed payload. Supported constraints are `min_length`, `max_length`, `pattern`, `min_items`, `max_items`, `minimum`, `maximum`, and `multiple_of`. Explicit null content values are not part of this model; optional properties are absent edges. Constraint satisfiability, localization, permissions, cross-item references, and content publication workflows remain outside the current storage contract.
+Each primitive literal has exactly one typed payload. Supported constraints are `min_length`, `max_length`, `pattern`, `min_items`, `max_items`, `minimum`, `maximum`, and `multiple_of`. Explicit null content values are not part of this model; optional properties are absent edges. Constraint satisfiability, localization, permissions, general cross-item references, and content publication workflows remain outside the current storage contract.
 
 ## Verification
 
 Run the SQL scripts under `tests` with `psql -v ON_ERROR_STOP=1` against a disposable database initialized by the current initial migration. They check primitive/composite validation, immutable model tables, schema bindings, version and activation history, shared unchanged values, and preserved historical roots. Test transactions roll back.
 
-`tests/schema-enumeration.sql` adds 16 raw SQL regressions for distinct and duplicate values of all seven scalar kinds. It covers decimal scale, timestamp offsets, UUID case, binary equality, repeated literal identifiers, and equal enumerations belonging to separate types. The five SQL scripts currently contain 214 checks.
+`tests/schema-enumeration.sql` adds 16 raw SQL regressions for distinct and duplicate values of all seven scalar kinds. It covers decimal scale, timestamp offsets, UUID case, binary equality, repeated literal identifiers, and equal enumerations belonging to separate types. The content fixture also exercises layout payload reachability, pinned shared references, fixed child counts and cross-item value isolation. The five SQL scripts currently contain 234 checks.
 
 The C# integration executables also use real commits and separate EF connections. `OrdyCMS.Content.IntegrationTests` checks saved-version insert protection, structural sharing across committed revisions, application write policy, active version selection, and competing writers. `OrdyCMS.Content.Api.IntegrationTests` checks the content HTTP contract; `OrdyCMS.Schema.Api.IntegrationTests` checks schema authoring, recursive sharing, semantic equality, rollback, concurrency, historical content, and performance fixtures. Set `ORDYCMS_TEST_CONNECTION` before running them. They leave committed fixtures and must use a disposable database.
 

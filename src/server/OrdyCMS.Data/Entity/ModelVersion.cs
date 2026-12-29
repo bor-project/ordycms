@@ -21,6 +21,8 @@ public partial class ModelVersion
 
     public virtual ModelDefinition ModelDefinition { get; set; } = null!;
 
+    public virtual ModelDesign? ModelDesign { get; set; }
+
     public virtual ICollection<ModelType> ModelTypes { get; set; } = new List<ModelType>();
 
     public virtual ICollection<TypeDefinition> TypeDefinitions { get; set; } = new List<TypeDefinition>();

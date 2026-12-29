@@ -9,7 +9,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace OrdyCMS.Data.Migrations;
 
 /// <inheritdoc />
-public partial class _20261128153906_InitialContent : Migration
+public partial class _20261229085403_InitialContent : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -765,6 +765,43 @@ public partial class _20261128153906_InitialContent : Migration
             });
 
         migrationBuilder.CreateTable(
+            name: "design_node",
+            schema: "content",
+            columns: table => new
+            {
+                id = table.Column<long>(type: "bigint", nullable: false)
+                    .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityAlwaysColumn),
+                digest = table.Column<byte[]>(type: "bytea", nullable: false),
+                kind = table.Column<string>(type: "text", nullable: false),
+                height = table.Column<int>(type: "integer", nullable: false),
+                child_count = table.Column<int>(type: "integer", nullable: false),
+                text_value = table.Column<string>(type: "text", nullable: true),
+                number_value = table.Column<long>(type: "bigint", nullable: true),
+                boolean_value = table.Column<bool>(type: "boolean", nullable: true),
+                data_value_id = table.Column<long>(type: "bigint", nullable: true),
+                source_revision_id = table.Column<long>(type: "bigint", nullable: true)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("design_node_pkey", x => x.id);
+                table.CheckConstraint("design_node_children_check", "(child_count = 0 AND height = 0)\nOR (kind IN ('array', 'object') AND child_count > 0 AND height BETWEEN 1 AND 128)");
+                table.CheckConstraint("design_node_digest_check", "octet_length(digest) = 32");
+                table.CheckConstraint("design_node_value_check", "CASE num_nonnulls(text_value, number_value, boolean_value, data_value_id, source_revision_id)\n    WHEN 0 THEN kind IN ('array', 'object', 'null')\n    WHEN 1 THEN\n        (kind = 'text' AND text_value IS NOT NULL)\n        OR (kind = 'number' AND number_value IS NOT NULL)\n        OR (kind = 'boolean' AND boolean_value IS NOT NULL)\n        OR (kind = 'value' AND data_value_id IS NOT NULL)\n        OR (kind = 'source' AND source_revision_id IS NOT NULL)\n    ELSE false\nEND");
+                table.ForeignKey(
+                    name: "design_node_data_value_id_fkey",
+                    column: x => x.data_value_id,
+                    principalSchema: "content",
+                    principalTable: "data_value",
+                    principalColumn: "id");
+                table.ForeignKey(
+                    name: "design_node_source_revision_id_fkey",
+                    column: x => x.source_revision_id,
+                    principalSchema: "content",
+                    principalTable: "content_revision",
+                    principalColumn: "id");
+            });
+
+        migrationBuilder.CreateTable(
             name: "object_member",
             schema: "content",
             columns: table => new
@@ -797,6 +834,94 @@ public partial class _20261128153906_InitialContent : Migration
                     column: x => x.property_definition_id,
                     principalSchema: "content",
                     principalTable: "property_definition",
+                    principalColumn: "id");
+            });
+
+        migrationBuilder.CreateTable(
+            name: "design_edge",
+            schema: "content",
+            columns: table => new
+            {
+                id = table.Column<long>(type: "bigint", nullable: false)
+                    .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityAlwaysColumn),
+                parent_id = table.Column<long>(type: "bigint", nullable: false),
+                position = table.Column<int>(type: "integer", nullable: false),
+                member_name = table.Column<string>(type: "text", nullable: true),
+                child_id = table.Column<long>(type: "bigint", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("design_edge_pkey", x => x.id);
+                table.CheckConstraint("design_edge_name_check", "member_name <> ''");
+                table.CheckConstraint("design_edge_position_check", "position >= 0");
+                table.ForeignKey(
+                    name: "design_edge_child_id_fkey",
+                    column: x => x.child_id,
+                    principalSchema: "content",
+                    principalTable: "design_node",
+                    principalColumn: "id");
+                table.ForeignKey(
+                    name: "design_edge_parent_id_fkey",
+                    column: x => x.parent_id,
+                    principalSchema: "content",
+                    principalTable: "design_node",
+                    principalColumn: "id");
+            });
+
+        migrationBuilder.CreateTable(
+            name: "model_design",
+            schema: "content",
+            columns: table => new
+            {
+                id = table.Column<long>(type: "bigint", nullable: false)
+                    .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityAlwaysColumn),
+                model_version_id = table.Column<long>(type: "bigint", nullable: false),
+                root_node_id = table.Column<long>(type: "bigint", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("model_design_pkey", x => x.id);
+                table.ForeignKey(
+                    name: "model_design_model_version_id_fkey",
+                    column: x => x.model_version_id,
+                    principalSchema: "content",
+                    principalTable: "model_version",
+                    principalColumn: "id");
+                table.ForeignKey(
+                    name: "model_design_root_node_id_fkey",
+                    column: x => x.root_node_id,
+                    principalSchema: "content",
+                    principalTable: "design_node",
+                    principalColumn: "id");
+            });
+
+        migrationBuilder.CreateTable(
+            name: "revision_layout",
+            schema: "content",
+            columns: table => new
+            {
+                id = table.Column<long>(type: "bigint", nullable: false)
+                    .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityAlwaysColumn),
+                content_revision_id = table.Column<long>(type: "bigint", nullable: false),
+                root_node_id = table.Column<long>(type: "bigint", nullable: false),
+                shared_type = table.Column<string>(type: "text", nullable: true),
+                name = table.Column<string>(type: "text", nullable: true)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("revision_layout_pkey", x => x.id);
+                table.CheckConstraint("revision_layout_type_check", "shared_type ~ '^[a-z][a-z0-9_]*$'");
+                table.ForeignKey(
+                    name: "revision_layout_content_revision_id_fkey",
+                    column: x => x.content_revision_id,
+                    principalSchema: "content",
+                    principalTable: "content_revision",
+                    principalColumn: "id");
+                table.ForeignKey(
+                    name: "revision_layout_root_node_id_fkey",
+                    column: x => x.root_node_id,
+                    principalSchema: "content",
+                    principalTable: "design_node",
                     principalColumn: "id");
             });
 
@@ -940,6 +1065,45 @@ public partial class _20261128153906_InitialContent : Migration
             column: "type_definition_id");
 
         migrationBuilder.CreateIndex(
+            name: "design_edge_child_idx",
+            schema: "content",
+            table: "design_edge",
+            column: "child_id");
+
+        migrationBuilder.CreateIndex(
+            name: "design_edge_name_idx",
+            schema: "content",
+            table: "design_edge",
+            columns: new[] { "parent_id", "member_name" },
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "design_edge_position_idx",
+            schema: "content",
+            table: "design_edge",
+            columns: new[] { "parent_id", "position" },
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "design_node_digest_idx",
+            schema: "content",
+            table: "design_node",
+            column: "digest",
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "design_node_revision_idx",
+            schema: "content",
+            table: "design_node",
+            column: "source_revision_id");
+
+        migrationBuilder.CreateIndex(
+            name: "design_node_value_idx",
+            schema: "content",
+            table: "design_node",
+            column: "data_value_id");
+
+        migrationBuilder.CreateIndex(
             name: "enumeration_item_literal_idx",
             schema: "content",
             table: "enumeration_item",
@@ -990,6 +1154,19 @@ public partial class _20261128153906_InitialContent : Migration
             schema: "content",
             table: "model_definition",
             column: "public_id",
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "model_design_root_idx",
+            schema: "content",
+            table: "model_design",
+            column: "root_node_id");
+
+        migrationBuilder.CreateIndex(
+            name: "model_design_version_idx",
+            schema: "content",
+            table: "model_design",
+            column: "model_version_id",
             unique: true);
 
         migrationBuilder.CreateIndex(
@@ -1050,6 +1227,25 @@ public partial class _20261128153906_InitialContent : Migration
             column: "value_type_id");
 
         migrationBuilder.CreateIndex(
+            name: "revision_layout_revision_idx",
+            schema: "content",
+            table: "revision_layout",
+            column: "content_revision_id",
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "revision_layout_root_idx",
+            schema: "content",
+            table: "revision_layout",
+            column: "root_node_id");
+
+        migrationBuilder.CreateIndex(
+            name: "revision_layout_shared_idx",
+            schema: "content",
+            table: "revision_layout",
+            column: "shared_type");
+
+        migrationBuilder.CreateIndex(
             name: "IX_type_constraint_constraint_code",
             schema: "content",
             table: "type_constraint",
@@ -1101,6 +1297,10 @@ public partial class _20261128153906_InitialContent : Migration
             schema: "content");
 
         migrationBuilder.DropTable(
+            name: "design_edge",
+            schema: "content");
+
+        migrationBuilder.DropTable(
             name: "enumeration_item",
             schema: "content");
 
@@ -1137,6 +1337,10 @@ public partial class _20261128153906_InitialContent : Migration
             schema: "content");
 
         migrationBuilder.DropTable(
+            name: "model_design",
+            schema: "content");
+
+        migrationBuilder.DropTable(
             name: "model_type",
             schema: "content");
 
@@ -1149,6 +1353,10 @@ public partial class _20261128153906_InitialContent : Migration
             schema: "content");
 
         migrationBuilder.DropTable(
+            name: "revision_layout",
+            schema: "content");
+
+        migrationBuilder.DropTable(
             name: "type_constraint",
             schema: "content");
 
@@ -1157,15 +1365,19 @@ public partial class _20261128153906_InitialContent : Migration
             schema: "content");
 
         migrationBuilder.DropTable(
-            name: "data_value",
-            schema: "content");
-
-        migrationBuilder.DropTable(
             name: "property_definition",
             schema: "content");
 
         migrationBuilder.DropTable(
+            name: "design_node",
+            schema: "content");
+
+        migrationBuilder.DropTable(
             name: "constraint_definition",
+            schema: "content");
+
+        migrationBuilder.DropTable(
+            name: "data_value",
             schema: "content");
 
         migrationBuilder.DropTable(

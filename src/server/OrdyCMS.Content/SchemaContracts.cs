@@ -21,7 +21,13 @@ public sealed record SchemaTypeInput(string Code, string Kind, string? ItemTypeC
     IReadOnlyList<SchemaPropertyInput>? Properties = null, IReadOnlyList<SchemaRuleInput>? Constraints = null,
     IReadOnlyList<JsonElement>? Enumeration = null);
 
-public sealed record CreateSchemaRequest(string Code, IReadOnlyList<SchemaTypeInput> Types);
+public sealed record CreateSchemaRequest(
+    string Code,
+    IReadOnlyList<SchemaTypeInput> Types,
+    Designer? Designer = null);
 
-public sealed record CreateSchemaVersionRequest(string BaseVersion, string ExpectedLatestVersion,
-    IReadOnlyList<SchemaTypeInput> Types);
+public sealed record CreateSchemaVersionRequest(
+    string BaseVersion,
+    string ExpectedLatestVersion,
+    IReadOnlyList<SchemaTypeInput> Types,
+    Designer? Designer = null);

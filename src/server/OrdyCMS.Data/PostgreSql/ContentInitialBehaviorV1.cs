@@ -8,7 +8,7 @@ public static partial class ContentInitialBehaviorV1
 {
     public static void Up(MigrationBuilder migrationBuilder)
     {
-        foreach (var operation in CreateOperations().Concat(SharedContentOperations()).Concat(AppendOnlyOperations()))
+        foreach (var operation in GetOperations())
         {
             migrationBuilder.Operations.Add(operation);
         }
@@ -16,10 +16,20 @@ public static partial class ContentInitialBehaviorV1
 
     public static void Down(MigrationBuilder migrationBuilder)
     {
-        foreach (var operation in CreateOperations().Concat(SharedContentOperations()).Concat(AppendOnlyOperations()).Reverse())
+        foreach (var operation in GetOperations().Reverse())
         {
-            migrationBuilder.Operations.Add(Reverse(operation));
+            var reverse = Reverse(operation);
+            migrationBuilder.Operations.Add(reverse);
         }
+    }
+
+    private static IEnumerable<MigrationOperation> GetOperations()
+    {
+        var definitions = CreateOperations();
+        var shared = SharedContentOperations();
+        var designs = DesignOperations();
+        var guards = AppendOnlyOperations();
+        return definitions.Concat(shared).Concat(designs).Concat(guards);
     }
 
     private static IEnumerable<MigrationOperation> AppendOnlyOperations()
@@ -43,7 +53,7 @@ public static partial class ContentInitialBehaviorV1
             "literal_decimal", "literal_boolean", "literal_timestamp", "literal_uuid", "literal_binary",
             "type_constraint", "property_constraint", "type_enumeration", "enumeration_item",
             "content_item", "content_revision", "content_activation", "data_value", "content_root",
-            "object_member", "array_item"
+            "object_member", "array_item", "design_node", "design_edge", "model_design", "revision_layout"
         };
         foreach (var table in tables)
         {

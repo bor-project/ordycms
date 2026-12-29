@@ -136,7 +136,34 @@ internal sealed class ContentReader : IContentReader
             FormatNullable(type.ItemTypeId),
             typeRules[type.Id].Select(constraint => new ConstraintDto(constraint.Code, literals[constraint.ArgumentId])).ToArray(),
             type.HasEnumeration ? enumerationByType[type.Id].Select(item => literals[item.LiteralValueId]).ToArray() : null)).ToArray();
-        return new ModelSchemaDto(ContentIdentifiers.Format(model.Id), model.PublicId, ContentIdentifiers.Format(model.Version), result);
+        var designer = await DesignStore.ReadDesignAsync<Designer>(database, model.Id, cancellationToken).ConfigureAwait(false);
+        var version = ContentIdentifiers.Format(model.Version);
+        return new ModelSchemaDto(id, model.PublicId, version, result, designer);
+    }
+
+    public async Task<IReadOnlyList<SharedAreaDto>> ListSharedAreasAsync(string id, CancellationToken token)
+    {
+        var modelId = ContentIdentifiers.Positive(id, nameof(id));
+        await using var database = await _databaseFactory.CreateDbContextAsync(token).ConfigureAwait(false);
+        var rows = await database.RevisionLayouts.AsNoTracking()
+            .Where(layout => layout.SharedType != null && layout.ContentRevision.ModelVersionId == modelId)
+            .OrderBy(layout => layout.Name).ThenByDescending(layout => layout.ContentRevision.Version)
+            .Select(layout => new
+            {
+                layout.Name,
+                layout.SharedType,
+                layout.ContentRevision.ContentItem.PublicId,
+                layout.ContentRevision.Version,
+                layout.ContentRevisionId,
+                Active = layout.ContentRevision.ContentItem.ContentActivations.OrderByDescending(entry => entry.Sequence)
+                    .Select(entry => entry.ContentRevisionId).FirstOrDefault()
+            }).ToArrayAsync(token).ConfigureAwait(false);
+        return rows.Select(row =>
+        {
+            var version = ContentIdentifiers.Format(row.Version);
+            var active = row.Active == row.ContentRevisionId;
+            return new SharedAreaDto(row.PublicId, version, row.Name!, row.SharedType!, active);
+        }).ToArray();
     }
 
     public async Task<ContentPage<ContentItemDto>> ListItemsAsync(string? after, int limit, CancellationToken cancellationToken)
@@ -144,47 +171,73 @@ internal sealed class ContentReader : IContentReader
         ValidateLimit(limit);
         var cursor = after is null ? 0L : ContentIdentifiers.NonNegative(after, nameof(after));
         await using var database = await _databaseFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        var rows = await database.ContentItems.AsNoTracking()
-            .Where(item => item.Id > cursor)
-            .OrderBy(item => item.Id)
-            .Take(limit + 1)
-            .Select(item => new
-            {
-                item.Id,
-                item.PublicId,
-                LatestVersion = item.ContentRevisions.Select(version => (long?)version.Version).Max(),
-                ActiveVersion = item.ContentActivations.OrderByDescending(activation => activation.Sequence)
-                    .Select(activation => activation.ContentRevision == null ? (long?)null : activation.ContentRevision.Version)
-                    .FirstOrDefault(),
-                ActiveSequence = item.ContentActivations.Select(activation => (long?)activation.Sequence).Max() ?? 0L
-            })
-            .ToArrayAsync(cancellationToken).ConfigureAwait(false);
-        var hasMore = rows.Length > limit;
-        var visible = hasMore ? rows[..limit] : rows;
-        var items = visible.Select(item => new ContentItemDto(
-            ContentIdentifiers.Format(item.Id), item.PublicId,
-            FormatNullable(item.LatestVersion), FormatNullable(item.ActiveVersion),
-            ContentIdentifiers.Format(item.ActiveSequence))).ToArray();
-        return new ContentPage<ContentItemDto>(items, hasMore ? ContentIdentifiers.Format(visible[^1].Id) : null);
+        var count = limit + 1;
+        var query = database.ContentItems.AsNoTracking().Where(item => item.Id > cursor).OrderBy(item => item.Id).Take(count);
+        var rows = await ItemRows(query).ToArrayAsync(cancellationToken).ConfigureAwait(false);
+        var visible = rows.Length > limit ? rows[..limit] : rows;
+        var items = visible.Select(ToItemDto).ToArray();
+        var next = rows.Length > limit ? ContentIdentifiers.Format(visible[^1].Id) : null;
+        return new ContentPage<ContentItemDto>(items, next);
     }
 
     public async Task<ContentItemDto> GetItemAsync(Guid publicId, CancellationToken cancellationToken)
     {
         await using var database = await _databaseFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        var item = await database.ContentItems.AsNoTracking().Where(item => item.PublicId == publicId)
-            .Select(item => new
-            {
-                item.Id,
-                item.PublicId,
-                LatestVersion = item.ContentRevisions.Select(version => (long?)version.Version).Max(),
-                ActiveVersion = item.ContentActivations.OrderByDescending(activation => activation.Sequence)
-                    .Select(activation => activation.ContentRevision == null ? (long?)null : activation.ContentRevision.Version)
-                    .FirstOrDefault(),
-                ActiveSequence = item.ContentActivations.Select(activation => (long?)activation.Sequence).Max() ?? 0L
-            }).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
+        var query = database.ContentItems.AsNoTracking().Where(item => item.PublicId == publicId);
+        var item = await ItemRows(query).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
             ?? throw NotFound("The content item was not found.");
-        return new ContentItemDto(ContentIdentifiers.Format(item.Id), item.PublicId,
-            FormatNullable(item.LatestVersion), FormatNullable(item.ActiveVersion), ContentIdentifiers.Format(item.ActiveSequence));
+        return ToItemDto(item);
+    }
+
+    private static IQueryable<ItemRow> ItemRows(IQueryable<ContentItem> items) =>
+        items.Select(item => new ItemRow
+        {
+            Id = item.Id,
+            PublicId = item.PublicId,
+            Latest = item.ContentRevisions.OrderByDescending(revision => revision.Version)
+                .Select(revision => new Heading
+                {
+                    Version = revision.Version,
+                    SharedType = revision.RevisionLayout!.SharedType,
+                    Name = revision.RevisionLayout.Name ?? revision.ContentRoot!.RootValue.ObjectMemberObjectValues
+                        .Where(member => (member.PropertyDefinition.Code == "title" || member.PropertyDefinition.Code == "name")
+                            && member.MemberValue.LiteralValue!.LiteralText != null
+                            && member.MemberValue.LiteralValue.LiteralText.Value.Trim() != "")
+                        .OrderByDescending(member => member.PropertyDefinition.Code == "title")
+                        .Select(member => member.MemberValue.LiteralValue!.LiteralText!.Value.Trim().Substring(0, 160))
+                        .FirstOrDefault()
+                }).FirstOrDefault(),
+            ActiveVersion = item.ContentActivations.OrderByDescending(activation => activation.Sequence)
+                .Select(activation => activation.ContentRevision == null ? (long?)null : activation.ContentRevision.Version)
+                .FirstOrDefault(),
+            ActiveSequence = item.ContentActivations.Select(activation => (long?)activation.Sequence).Max() ?? 0L
+        });
+
+    private static ContentItemDto ToItemDto(ItemRow item)
+    {
+        var id = ContentIdentifiers.Format(item.Id);
+        var version = FormatNullable(item.Latest?.Version);
+        var active = FormatNullable(item.ActiveVersion);
+        var sequence = ContentIdentifiers.Format(item.ActiveSequence);
+        var name = item.Latest?.Name;
+        var shared = item.Latest?.SharedType;
+        return new ContentItemDto(id, item.PublicId, version, active, sequence, name, shared);
+    }
+
+    private sealed record Heading
+    {
+        public long Version { get; init; }
+        public string? Name { get; init; }
+        public string? SharedType { get; init; }
+    }
+
+    private sealed record ItemRow
+    {
+        public long Id { get; init; }
+        public Guid PublicId { get; init; }
+        public Heading? Latest { get; init; }
+        public long? ActiveVersion { get; init; }
+        public long ActiveSequence { get; init; }
     }
 
     public async Task<ContentPage<ContentRevisionDto>> ListRevisionsAsync(
@@ -212,7 +265,8 @@ internal sealed class ContentReader : IContentReader
                 .Where(revision => revision.ContentItem.PublicId == publicId && revision.Version == number))
             .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
             ?? throw NotFound("The content revision was not found.");
-        return ToRevisionDto(row);
+        var layout = await DesignStore.ReadLayoutAsync<LayoutDto>(database, row.Id, cancellationToken).ConfigureAwait(false);
+        return ToRevisionDto(row) with { Layout = layout };
     }
 
     public async Task<IReadOnlyList<ContentValueDto>> GetValuesAsync(

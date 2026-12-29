@@ -62,10 +62,10 @@
         "order": 2
       },
       "windows": {
-        "runtimeExecutable": "${env:ProgramFiles}/nodejs/node.exe",
+        "runtimeExecutable": "node.exe",
         "env": {
           "NO_COLOR": "1",
-          "PATH": "${env:ProgramFiles}/nodejs;${env:PATH}"
+          "PATH": "${workspaceFolder}/.local/node;${env:ProgramFiles}/nodejs;${env:PATH}"
         }
       },
       "cascadeTerminateToConfigurations": [

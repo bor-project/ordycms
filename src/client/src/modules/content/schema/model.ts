@@ -1,4 +1,6 @@
 import type { ModelSchemaDto, ScalarDraft, ScalarKind, ScalarValue, ValueKind } from '../contracts.ts'
+import { getFields } from './designer.ts'
+import { validateDesigner } from './validate-designer.ts'
 import { draftEquals, validateDraft } from '../draft.ts'
 import { compareExactNumbers, isInt64, isSupportedDecimal, parseExactNumber } from '../numeric.ts'
 import type { SchemaCatalogDto, SchemaDraft, SchemaIssue, SchemaPropertyDraft, SchemaRuleDraft, SchemaTypeDraft, SchemaTypeInput } from './contracts.ts'
@@ -28,11 +30,18 @@ export function defaultScalar(kind: ScalarKind): ScalarValue {
 }
 
 export function fromSchema(schema: ModelSchemaDto, code: string): SchemaDraft {
+  const designer = schema.designer
+  function ownProperties(type: ModelSchemaDto['types'][number]) {
+    const form = designer?.types.find(item => item.code === type.code)
+    if (!form) return type.properties
+    const own = new Set(getFields(form).filter(field => !field.areaType).map(field => field.code))
+    return type.properties.filter(property => own.has(property.code))
+  }
   return {
-    code,
-    types: schema.types.map(type => ({
+    code, designer,
+    types: schema.types.filter(type => !designer?.areas.length || type.code !== 'ordy_shared_area').map(type => ({
       key: type.id, code: type.code, kind: type.kind, itemTypeKey: type.itemTypeId,
-      properties: type.properties.map(property => ({
+      properties: ownProperties(type).map(property => ({
         key: property.id, code: property.code, typeKey: property.typeDefinitionId, isRequired: property.isRequired,
         constraints: property.constraints.map((rule, index) => ({ key: `${property.id}:${index}`, code: rule.code, value: rule.argument.value })),
       })),
@@ -77,6 +86,7 @@ function scalarEqual(kind: ScalarKind, a: ScalarValue, b: ScalarValue) {
 
 export function schemaDraftEquals(a: SchemaDraft, b: SchemaDraft): boolean {
   if (a.code !== b.code || a.types.length !== b.types.length) return false
+  if (JSON.stringify(a.designer ?? null) !== JSON.stringify(b.designer ?? null)) return false
   const left = toSchemaTypes(a)
   const right = new Map(toSchemaTypes(b).map(type => [type.code, type]))
   function sameRules(x: SchemaTypeInput['constraints'], y: SchemaTypeInput['constraints']) {
@@ -182,5 +192,5 @@ export function validateSchemaDraft(draft: SchemaDraft, catalog: SchemaCatalogDt
     }
   }
   if (elements > catalog.limits.maxElements) add('/types', `Максимум элементов схемы: ${catalog.limits.maxElements}.`)
-  return issues
+  return [...issues, ...validateDesigner(draft, catalog.limits.maxCodeLength)]
 }

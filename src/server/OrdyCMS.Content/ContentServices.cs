@@ -9,6 +9,7 @@ public interface IContentReader
     Task<ContentPage<ModelSummaryDto>> ListModelsAsync(string? after, int limit, CancellationToken cancellationToken);
     Task<ContentPage<ModelVersionDto>> ListModelVersionsAsync(Guid publicId, string? before, int limit, CancellationToken cancellationToken);
     Task<ModelSchemaDto> GetModelVersionAsync(string id, CancellationToken cancellationToken);
+    Task<IReadOnlyList<SharedAreaDto>> ListSharedAreasAsync(string id, CancellationToken token);
     Task<ContentPage<ContentItemDto>> ListItemsAsync(string? after, int limit, CancellationToken cancellationToken);
     Task<ContentItemDto> GetItemAsync(Guid publicId, CancellationToken cancellationToken);
     Task<ContentPage<ContentRevisionDto>> ListRevisionsAsync(Guid publicId, string? before, int limit, CancellationToken cancellationToken);

@@ -27,7 +27,11 @@ public partial class ContentRevision
 
     public virtual ICollection<DataValue> DataValues { get; set; } = new List<DataValue>();
 
+    public virtual ICollection<DesignNode> DesignNodes { get; set; } = new List<DesignNode>();
+
     public virtual ModelVersion ModelVersion { get; set; } = null!;
+
+    public virtual RevisionLayout? RevisionLayout { get; set; }
 
     public virtual TypeDefinition TypeDefinition { get; set; } = null!;
 }

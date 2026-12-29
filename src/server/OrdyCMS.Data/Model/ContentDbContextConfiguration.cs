@@ -111,6 +111,35 @@ public partial class ContentDbContext
 
     private static void ConfigureChecks(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<DesignNode>().ToTable(table =>
+        {
+            table.HasCheckConstraint("design_node_digest_check", "octet_length(digest) = 32");
+            table.HasCheckConstraint("design_node_children_check", """
+                (child_count = 0 AND height = 0)
+                OR (kind IN ('array', 'object') AND child_count > 0 AND height BETWEEN 1 AND 128)
+                """);
+            table.HasCheckConstraint("design_node_value_check", """
+                CASE num_nonnulls(text_value, number_value, boolean_value, data_value_id, source_revision_id)
+                    WHEN 0 THEN kind IN ('array', 'object', 'null')
+                    WHEN 1 THEN
+                        (kind = 'text' AND text_value IS NOT NULL)
+                        OR (kind = 'number' AND number_value IS NOT NULL)
+                        OR (kind = 'boolean' AND boolean_value IS NOT NULL)
+                        OR (kind = 'value' AND data_value_id IS NOT NULL)
+                        OR (kind = 'source' AND source_revision_id IS NOT NULL)
+                    ELSE false
+                END
+                """);
+        });
+        modelBuilder.Entity<DesignEdge>().ToTable(table =>
+        {
+            table.HasCheckConstraint("design_edge_position_check", "position >= 0");
+            table.HasCheckConstraint("design_edge_name_check", "member_name <> ''");
+        });
+        modelBuilder.Entity<RevisionLayout>().ToTable(table =>
+        {
+            table.HasCheckConstraint("revision_layout_type_check", "shared_type ~ '^[a-z][a-z0-9_]*$'");
+        });
         modelBuilder.Entity<ModelDefinition>().ToTable(table =>
         {
             table.HasCheckConstraint("model_definition_code_check", "code ~ '^[a-z][a-z0-9_]*$'");

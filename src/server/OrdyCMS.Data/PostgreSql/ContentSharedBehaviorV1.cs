@@ -140,10 +140,19 @@ public static partial class ContentInitialBehaviorV1
                     ) THEN
                         RAISE EXCEPTION 'The root requires its exact type and a compatible immutable value.' USING ERRCODE = '23514';
                     END IF;
-                    WITH RECURSIVE reachable(id) AS (
-                        SELECT value.id FROM content.data_value value
+                    WITH RECURSIVE layout_nodes(id) AS (
+                        SELECT root_node_id FROM content.revision_layout WHERE content_revision_id = p_revision_id
+                        UNION
+                        SELECT edge.child_id FROM layout_nodes JOIN content.design_edge edge ON edge.parent_id = layout_nodes.id
+                    ), roots(id) AS (
+                        SELECT v_root
+                        UNION
+                        SELECT node.data_value_id FROM layout_nodes JOIN content.design_node node USING (id)
+                        WHERE node.data_value_id IS NOT NULL
+                    ), reachable(id) AS (
+                        SELECT value.id FROM roots JOIN content.data_value value ON value.id = roots.id
                         JOIN content.content_revision origin ON origin.id = value.content_revision_id
-                        WHERE value.id = v_root AND origin.created_transaction_id = pg_current_xact_id()::text::bigint
+                        WHERE origin.created_transaction_id = pg_current_xact_id()::text::bigint
                             AND origin.created_at = transaction_timestamp()
                         UNION
                         SELECT child.id FROM reachable
@@ -299,7 +308,7 @@ public static partial class ContentInitialBehaviorV1
                 BEGIN
                     IF TG_TABLE_NAME = 'content_revision' THEN
                         v_revision := NEW.id;
-                    ELSIF TG_TABLE_NAME IN ('data_value', 'content_root') THEN
+                    ELSIF TG_TABLE_NAME IN ('data_value', 'content_root', 'revision_layout') THEN
                         v_revision := NEW.content_revision_id;
                     ELSIF TG_TABLE_NAME = 'object_member' THEN
                         SELECT content_revision_id INTO v_revision FROM content.data_value WHERE id = NEW.object_value_id;
@@ -317,7 +326,7 @@ public static partial class ContentInitialBehaviorV1
                 END;
                 """
         };
-        foreach (var table in new[] { "content_revision", "content_root", "data_value", "object_member", "array_item" })
+        foreach (var table in new[] { "content_revision", "content_root", "revision_layout", "data_value", "object_member", "array_item" })
         {
             yield return SharedContentTrigger(table, table + "_validity", "check_content_revision", true);
         }

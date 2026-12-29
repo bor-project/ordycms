@@ -10,6 +10,8 @@ import {
 import type { ContentItemDto, ContentRevisionDto, DraftNode, ModelSchemaDto } from '../contracts.ts'
 import { createDraft, draftEquals, draftFromGraph, getReplacements, toValueInput, validateDraft } from '../draft.ts'
 import { ContentEditor } from '../components/ContentEditor.tsx'
+import { createLayout, layoutFromGraph, layoutInput, rootChoices, sameLayout, sharedRoot, validateLayout } from '../layout/model.ts'
+import type { LayoutDraft } from '../layout/model.ts'
 import './content-page.css'
 
 type BusyCallback = (key: string, value: boolean) => void
@@ -40,7 +42,7 @@ export default function ContentPage() {
     getNextPageParam: page => page.nextCursor ?? undefined,
   })
   const allItems = items.data?.pages.flatMap(page => page.items) ?? []
-  const visibleItems = allItems.filter(item => item.publicId.toLowerCase().includes(filter.toLowerCase()))
+  const visibleItems = allItems.filter(item => [item.publicId, item.name].some(value => value?.toLowerCase().includes(filter.toLowerCase())))
 
   const onDirty = useCallback((value: boolean) => {
     dirtyRef.current = value
@@ -57,6 +59,7 @@ export default function ContentPage() {
     void queryClient.invalidateQueries({ queryKey: ['content', 'items'] })
     void queryClient.invalidateQueries({ queryKey: ['content', 'item', revision.contentPublicId] })
     void queryClient.invalidateQueries({ queryKey: ['content', 'history', revision.contentPublicId] })
+    void queryClient.invalidateQueries({ queryKey: ['content', 'shared-areas'] })
     setNotice(created ? 'Материал создан' : `Версия ${revision.version} сохранена`)
     setParams({ item: revision.contentPublicId, version: revision.version })
   }, [onDirty, queryClient, setParams])
@@ -79,17 +82,18 @@ export default function ContentPage() {
   }, [notice])
 
   return (
-    <section className="content-workspace" aria-label="Контент">
+    <section className="content-workspace" data-editing={!!selectedId || creating} aria-label="Контент">
       <div className="content-heading">
-        <div><span className="content-eyebrow">Рабочая область</span><h1>Контент</h1></div>
-        <button type="button" className="content-action primary" onClick={() => setParams({ new: '1' })}>Новый материал</button>
+        {selectedId || creating ? <button type="button" className="content-action" onClick={() => setParams({})}>← К материалам</button>
+          : <div><span className="content-eyebrow">Рабочая область</span><h1>Контент</h1></div>}
+        {!creating && <button type="button" className="content-action primary" onClick={() => setParams({ new: '1' })}>Новый материал</button>}
       </div>
       {notice && <div className="content-notice" role="status">{notice}</div>}
       <div className="content-layout">
         <aside className="content-inventory" aria-label="Материалы">
           <div className="content-inventory-heading"><h2>Материалы</h2><span>{allItems.length}{items.hasNextPage ? '+' : ''}</span></div>
-          <label className="content-search-label"><span className="sr-only">Поиск по ID материала</span>
-            <input className="content-search" placeholder="ID материала" value={filter} onChange={event => setFilter(event.target.value)} />
+          <label className="content-search-label"><span className="sr-only">Поиск по ID или названию</span>
+            <input className="content-search" placeholder="ID или название" value={filter} onChange={event => setFilter(event.target.value)} />
           </label>
           {items.isPending ? <Loading /> : (
             <>
@@ -99,8 +103,8 @@ export default function ContentPage() {
                   <button type="button" className={`content-material${selectedId === item.publicId && !creating ? ' selected' : ''}`}
                     key={item.publicId} onClick={() => setParams({ item: item.publicId })} aria-current={selectedId === item.publicId && !creating ? 'true' : undefined}>
                     <ContentIcon className="content-material-icon" />
-                    <span className="content-material-copy"><strong title={item.publicId}>Материал {item.publicId.slice(0, 8)}</strong>
-                      <span>Версия {item.latestVersion ?? '—'}</span></span>
+                    <span className="content-material-copy"><strong title={item.publicId}>{item.name ?? `Материал ${item.publicId.slice(0, 8)}`}</strong>
+                      <span>{item.sharedType && 'Общая область · '}Версия {item.latestVersion ?? '—'}</span></span>
                     {item.activeVersion !== null && <span className="content-version-badge" title={`Активная версия ${item.activeVersion}`}>v{item.activeVersion}</span>}
                   </button>
                 ))}
@@ -161,8 +165,8 @@ function ExistingWorkspace({ publicId, version, onSelectVersion, onResolveVersio
     queryFn: ({ signal }) => getSchema(revision.data!.modelVersionId, signal), staleTime: Infinity,
   })
   const graph = useQuery({
-    queryKey: ['content', 'graph', publicId, revision.data?.rootValueId], enabled: !!revision.data,
-    queryFn: ({ signal }) => loadContentGraph(publicId, revision.data!.rootValueId, signal), staleTime: Infinity,
+    queryKey: ['content', 'graph', publicId, revision.data?.id], enabled: !!revision.data,
+    queryFn: ({ signal }) => loadContentGraph(publicId, revision.data!.rootValueId, signal, revision.data!.layout), staleTime: Infinity,
   })
   const [sessionDirty, setSessionDirty] = useState(false)
   const [sessionSaving, setSessionSaving] = useState(false)
@@ -174,6 +178,7 @@ function ExistingWorkspace({ publicId, version, onSelectVersion, onResolveVersio
     onSuccess: result => {
       queryClient.setQueryData<ContentItemDto>(['content', 'item', publicId], old => old ? { ...old, activeVersion: result.version, activeSequence: result.sequence } : old)
       void queryClient.invalidateQueries({ queryKey: ['content', 'items'] })
+      void queryClient.invalidateQueries({ queryKey: ['content', 'shared-areas'] })
     },
     onError: () => { void item.refetch() },
     onSettled: () => onBusy(`activate:${publicId}`, false),
@@ -184,7 +189,11 @@ function ExistingWorkspace({ publicId, version, onSelectVersion, onResolveVersio
   useEffect(() => () => onBusy(`activate:${publicId}`, false), [onBusy, publicId])
   const initial = useMemo(() => {
     if (!revision.data || !schema.data || !graph.data) return null
-    try { return { draft: draftFromGraph(revision.data.rootValueId, graph.data, schema.data), error: null } }
+    try {
+      const draft = draftFromGraph(revision.data.rootValueId, graph.data, schema.data)
+      const layout = layoutFromGraph(revision.data.layout, graph.data, schema.data)
+      return { draft, layout, error: null }
+    }
     catch (error) { return { draft: null, error } }
   }, [revision.data, schema.data, graph.data])
   if (item.isPending) return <Loading />
@@ -195,6 +204,10 @@ function ExistingWorkspace({ publicId, version, onSelectVersion, onResolveVersio
   const ordered = [...versions.values()].sort((a, b) => BigInt(a.version) > BigInt(b.version) ? -1 : BigInt(a.version) < BigInt(b.version) ? 1 : 0)
   const error = revision.error ?? schema.error ?? graph.error ?? initial?.error
   const loading = !version || revision.isPending || schema.isPending || graph.isPending
+  const rootType = schema.data?.types.find(type => type.id === revision.data?.typeDefinitionId)
+  const role = schema.data?.designer?.types.find(item => item.code === rootType?.code)
+  const heading = initial?.draft?.kind === 'object'
+    ? Object.values(initial.draft.properties).find(n => n.kind === 'text' && String(n.value).trim()) : null
   const onLatest = async () => {
     const result = await item.refetch()
     if (result.data?.latestVersion) onSelectVersion(result.data.latestVersion)
@@ -203,7 +216,8 @@ function ExistingWorkspace({ publicId, version, onSelectVersion, onResolveVersio
     <>
       {item.isError && <ErrorState error={item.error} retry={() => void item.refetch()} />}
       <header className="content-detail-heading">
-        <div><span className="content-eyebrow">Материал</span><h2 title={publicId}>{publicId.slice(0, 8)}</h2></div>
+        <div><span className="content-eyebrow">{initial?.layout?.sharedType ? 'Общая область' : role?.label ?? 'Материал'}</span>
+          <h2 title={publicId}>{initial?.layout?.name ?? (heading?.kind === 'text' ? String(heading.value).slice(0, 100) : publicId.slice(0, 8))}</h2></div>
         <span className="content-active-label">{item.data.activeVersion === null ? 'Без активной версии' : `Активная · v${item.data.activeVersion}`}</span>
       </header>
       <div className="content-toolbar">
@@ -226,7 +240,7 @@ function ExistingWorkspace({ publicId, version, onSelectVersion, onResolveVersio
       {activation.isSuccess && <span className="content-operation-status" role="status">{activation.data.version === null ? 'Активная версия снята' : `Активная версия · v${activation.data.version}`}</span>}
       {history.isError && <ErrorState error={history.error} retry={() => void history.refetch()} />}
       {error ? <ErrorState error={error} retry={() => { if (revision.data) { void schema.refetch(); void graph.refetch() } else void revision.refetch() }} /> : loading || !initial?.draft || !revision.data || !schema.data ? <Loading /> : (
-        <RevisionSession key={revision.data.id} revision={revision.data} item={item.data} schema={schema.data} original={initial.draft}
+        <RevisionSession key={revision.data.id} revision={revision.data} item={item.data} schema={schema.data} original={initial.draft} originalLayout={initial.layout}
           onDirty={reportSessionDirty} onBusy={onBusy} onSaved={onSaved}
           onFileBusy={setFileBusy} onSaving={setSessionSaving} onLatest={() => void onLatest()} disabled={activation.isPending} />
       )}
@@ -239,21 +253,27 @@ interface RevisionSessionProps extends Actions {
   item: ContentItemDto
   schema: ModelSchemaDto
   original: DraftNode
+  originalLayout: LayoutDraft | null
   onLatest: () => void
   onFileBusy: (value: boolean) => void
   onSaving: (value: boolean) => void
   disabled: boolean
 }
 
-function RevisionSession({ revision, item, schema, original, onDirty, onBusy, onSaved, onLatest, onFileBusy, onSaving, disabled }: RevisionSessionProps) {
+function RevisionSession({ revision, item, schema, original, originalLayout, onDirty, onBusy, onSaved, onLatest, onFileBusy, onSaving, disabled }: RevisionSessionProps) {
   const queryClient = useQueryClient()
   const [draft, setDraft] = useState(original)
+  const [layout, setLayout] = useState(originalLayout)
   const [expectedLatest] = useState(() => BigInt(item.latestVersion ?? '0') > BigInt(revision.version) ? item.latestVersion! : revision.version)
   const [fileBusy, setFileBusy] = useState(false)
-  const dirty = !draftEquals(original, draft)
-  const issues = useMemo(() => validateDraft(draft, schema), [draft, schema])
+  const hasLayoutChanges = !sameLayout(originalLayout, layout)
+  const dirty = !draftEquals(original, draft) || hasLayoutChanges
+  const issues = useMemo(() => [...validateDraft(draft, schema), ...validateLayout(layout, schema)], [draft, layout, schema])
   const save = useMutation({
-    mutationFn: () => createContentRevision(item.publicId, { baseVersion: revision.version, expectedLatestVersion: expectedLatest, changes: getReplacements(original, draft) }),
+    mutationFn: () => createContentRevision(item.publicId, {
+      baseVersion: revision.version, expectedLatestVersion: expectedLatest,
+      changes: getReplacements(original, draft), layout: hasLayoutChanges ? layoutInput(layout) : undefined,
+    }),
     onMutate: () => { onSaving(true); onBusy(`save:${revision.id}`, true) },
     onSuccess: result => { onSaving(false); onBusy(`save:${revision.id}`, false); onDirty(false); onSaved(result) },
     onError: error => {
@@ -266,19 +286,25 @@ function RevisionSession({ revision, item, schema, original, onDirty, onBusy, on
     onSettled: () => { onSaving(false); onBusy(`save:${revision.id}`, false) },
   })
   useEffect(() => () => { onDirty(false); onSaving(false); onBusy(`save:${revision.id}`, false); onBusy(`file:${revision.id}`, false) }, [onBusy, onDirty, onSaving, revision.id])
-  const change = (next: DraftNode) => { setDraft(next); onDirty(!draftEquals(original, next)); save.reset() }
+  const change = (next: DraftNode, nextLayout = layout) => {
+    setDraft(next)
+    setLayout(nextLayout)
+    onDirty(!draftEquals(original, next) || !sameLayout(originalLayout, nextLayout))
+    save.reset()
+  }
   return (
     <form className="content-edit-form" onSubmit={event => {
       event.preventDefault()
-      if (issues.length === 0 && !fileBusy && !save.isPending && (dirty || revision.version !== expectedLatest)) save.mutate()
+      if (!disabled && issues.length === 0 && !fileBusy && !save.isPending && (dirty || revision.version !== expectedLatest)) save.mutate()
     }}>
       <div className="content-schema-reference"><span>Схема v{schema.version}</span><time dateTime={revision.createdAt}>{new Date(revision.createdAt).toLocaleString('ru-RU')}</time></div>
-      <ContentEditor schema={schema} value={draft} onChange={change} issues={issues} sessionKey={`${item.publicId}:${revision.version}`}
+      <ContentEditor schema={schema} value={draft} onChange={next => change(next)} issues={issues}
+        layout={layout} publicId={item.publicId} onLayoutChange={next => change(draft, next)} sessionKey={`${item.publicId}:${revision.version}`}
         disabled={disabled || save.isPending} onBusyChange={value => { setFileBusy(value); onFileBusy(value); onBusy(`file:${revision.id}`, value) }} />
       {save.isError && <ErrorState error={save.error}>{isContentConflict(save.error) && <button type="button" className="content-action" onClick={onLatest}>Открыть последнюю</button>}</ErrorState>}
       <footer className="content-form-actions">
         <span className="content-draft-status" role="status">{save.isPending ? 'Сохранение…' : dirty ? 'Есть изменения' : `Версия ${revision.version}`}</span>
-        <button type="button" className="content-action" disabled={!dirty || save.isPending || fileBusy || disabled} onClick={() => change(original)}>Сбросить</button>
+        <button type="button" className="content-action" disabled={!dirty || save.isPending || fileBusy || disabled} onClick={() => change(original, originalLayout)}>Сбросить</button>
         <button type="submit" className="content-action primary" disabled={save.isPending || disabled || fileBusy || issues.length > 0 || (!dirty && revision.version === expectedLatest)}>
           {save.isPending ? 'Сохранение…' : !dirty && revision.version !== expectedLatest ? 'Восстановить версию' : 'Сохранить версию'}
         </button>
@@ -292,6 +318,8 @@ function CreationWorkspace({ onDirty, onBusy, onSaved }: Actions) {
   const [modelId, setModelId] = useState('')
   const [versionChoice, setModelVersionId] = useState('')
   const [typeId, setTypeId] = useState('')
+  const [layout, setLayout] = useState<LayoutDraft | null>(null)
+  const [originalLayout, setOriginalLayout] = useState<LayoutDraft | null>(null)
   const [draft, setDraft] = useState<DraftNode | null>(null)
   const [original, setOriginal] = useState<DraftNode | null>(null)
   const [formError, setFormError] = useState<unknown>(null)
@@ -310,9 +338,9 @@ function CreationWorkspace({ onDirty, onBusy, onSaved }: Actions) {
   const selectedVersion = allVersions.find(row => row.id === modelVersionId)
   const schema = useQuery({ queryKey: ['content', 'schema', modelVersionId], enabled: !!modelVersionId,
     queryFn: ({ signal }) => getSchema(modelVersionId, signal), staleTime: Infinity })
-  const dirty = draft !== null && original !== null && !draftEquals(original, draft)
-  const issues = useMemo(() => draft && schema.data ? validateDraft(draft, schema.data) : [], [draft, schema.data])
-  const save = useMutation({ mutationFn: () => createContent({ modelVersionId, typeDefinitionId: typeId, root: toValueInput(draft!) }),
+  const dirty = draft !== null && original !== null && (!draftEquals(original, draft) || !sameLayout(originalLayout, layout))
+  const issues = useMemo(() => draft && schema.data ? [...validateDraft(draft, schema.data), ...validateLayout(layout, schema.data)] : [], [draft, layout, schema.data])
+  const save = useMutation({ mutationFn: () => createContent({ modelVersionId, typeDefinitionId: typeId, root: toValueInput(draft!), layout: layoutInput(layout) }),
     onMutate: () => onBusy('create', true), onSuccess: result => { onBusy('create', false); onDirty(false); onSaved(result, true) },
     onSettled: () => onBusy('create', false) })
   const activation = useMutation({ mutationFn: (version: string | null) => activateModel(modelId, { version, expectedSequence: model!.activeSequence }),
@@ -322,8 +350,14 @@ function CreationWorkspace({ onDirty, onBusy, onSaved }: Actions) {
   useEffect(() => {
     if (model && !versionChoice && !preferredVersion && allVersions.length > 0 && moreModelVersions && !fetchingModelVersions) void fetchMoreModelVersions()
   }, [model, versionChoice, preferredVersion, allVersions.length, moreModelVersions, fetchingModelVersions, fetchMoreModelVersions])
-  const clearDraft = () => { setDraft(null); setOriginal(null); setTypeId(''); setFormError(null); onDirty(false); save.reset() }
-  const changeDraft = (next: DraftNode) => { setDraft(next); onDirty(original !== null && !draftEquals(original, next)); save.reset() }
+  const clearDraft = () => { setLayout(null); setOriginalLayout(null); setDraft(null); setOriginal(null); setTypeId(''); setFormError(null); onDirty(false); save.reset() }
+  const changeDraft = (next: DraftNode, nextLayout = layout) => {
+    setDraft(next)
+    setLayout(nextLayout)
+    onDirty(original !== null && (!draftEquals(original, next) || !sameLayout(originalLayout, nextLayout)))
+    save.reset()
+  }
+  const sharedRootId = schema.data?.types.find(type => type.code === sharedRoot)?.id
   if (models.isPending) return <Loading />
   if (models.isError) return <ErrorState error={models.error} retry={() => void models.refetch()} />
   return (
@@ -345,13 +379,27 @@ function CreationWorkspace({ onDirty, onBusy, onSaved }: Actions) {
               </select>
             </label>
             <label className="content-select-label">Тип
-              <select className="content-select" aria-label="Тип материала" value={typeId} disabled={!schema.data || dirty || fileBusy || save.isPending || activation.isPending} onChange={event => {
-                setTypeId(event.target.value); setModelVersionId(modelVersionId); setFormError(null); save.reset()
-                if (!event.target.value) { setDraft(null); setOriginal(null); return }
-                try { const initial = createDraft(schema.data!, event.target.value); setDraft(initial); setOriginal(initial) }
-                catch (error) { setFormError(error); setDraft(null); setOriginal(null) }
+              <select className="content-select" aria-label="Тип материала" value={layout?.sharedType ? 'area:' + layout.sharedType : typeId} disabled={!schema.data || dirty || fileBusy || save.isPending || activation.isPending} onChange={event => {
+                const choice = event.target.value
+                const areaCode = choice.startsWith('area:') ? choice.slice(5) : undefined
+                const rootId = areaCode ? sharedRootId : choice
+                clearDraft()
+                setModelVersionId(modelVersionId)
+                if (!rootId || !schema.data) return
+                try {
+                  const initial = createDraft(schema.data, rootId)
+                  const initialLayout = createLayout(schema.data, rootId, areaCode)
+                  setTypeId(rootId)
+                  setDraft(initial)
+                  setOriginal(initial)
+                  setLayout(initialLayout)
+                  setOriginalLayout(initialLayout)
+                } catch (error) { setFormError(error) }
               }}><option value="">{schema.isFetching ? 'Загрузка…' : 'Выберите тип'}</option>
-                {schema.data?.types.map(type => <option key={type.id} value={type.id}>{type.code}</option>)}
+                {schema.data && rootChoices(schema.data).map(type => <option key={type.id} value={type.id}>{type.label}</option>)}
+                {sharedRootId && schema.data?.designer && <optgroup label="Общие области">
+                  {schema.data.designer.areas.map(area => <option key={area.code} value={'area:' + area.code}>Общая область · {area.label}</option>)}
+                </optgroup>}
               </select>
             </label>
           </div>
@@ -372,12 +420,13 @@ function CreationWorkspace({ onDirty, onBusy, onSaved }: Actions) {
           {draft && schema.data && <form className="content-edit-form" onSubmit={event => {
             event.preventDefault(); if (issues.length === 0 && !fileBusy && !save.isPending && !activation.isPending) save.mutate()
           }}>
-            <ContentEditor schema={schema.data} value={draft} onChange={changeDraft} issues={issues} disabled={save.isPending || activation.isPending}
+            <ContentEditor schema={schema.data} value={draft} onChange={next => changeDraft(next)} issues={issues}
+              layout={layout} onLayoutChange={next => changeDraft(draft, next)} disabled={save.isPending || activation.isPending}
               sessionKey={`create:${modelVersionId}:${typeId}`} onBusyChange={value => { setFileBusy(value); onBusy('create-file', value) }} />
             {save.isError && <ErrorState error={save.error} />}
             <footer className="content-form-actions">
               <span className="content-draft-status" role="status">{save.isPending ? 'Создание…' : dirty ? 'Есть изменения' : ''}</span>
-              <button type="button" className="content-action" disabled={!dirty || fileBusy || save.isPending || activation.isPending} onClick={() => { if (original) changeDraft(original) }}>Сбросить</button>
+              <button type="button" className="content-action" disabled={!dirty || fileBusy || save.isPending || activation.isPending} onClick={() => { if (original) changeDraft(original, originalLayout) }}>Сбросить</button>
               <button type="submit" className="content-action primary" disabled={issues.length > 0 || fileBusy || save.isPending || activation.isPending}>{save.isPending ? 'Создание…' : 'Создать материал'}</button>
             </footer>
           </form>}

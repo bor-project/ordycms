@@ -33,6 +33,10 @@ public partial class ContentDbContext : DbContext
 
     public virtual DbSet<DataValue> DataValues { get; set; }
 
+    public virtual DbSet<DesignEdge> DesignEdges { get; set; }
+
+    public virtual DbSet<DesignNode> DesignNodes { get; set; }
+
     public virtual DbSet<EnumerationItem> EnumerationItems { get; set; }
 
     public virtual DbSet<LiteralBinary> LiteralBinaries { get; set; }
@@ -55,6 +59,8 @@ public partial class ContentDbContext : DbContext
 
     public virtual DbSet<ModelDefinition> ModelDefinitions { get; set; }
 
+    public virtual DbSet<ModelDesign> ModelDesigns { get; set; }
+
     public virtual DbSet<ModelType> ModelTypes { get; set; }
 
     public virtual DbSet<ModelVersion> ModelVersions { get; set; }
@@ -64,6 +70,8 @@ public partial class ContentDbContext : DbContext
     public virtual DbSet<PropertyConstraint> PropertyConstraints { get; set; }
 
     public virtual DbSet<PropertyDefinition> PropertyDefinitions { get; set; }
+
+    public virtual DbSet<RevisionLayout> RevisionLayouts { get; set; }
 
     public virtual DbSet<TypeConstraint> TypeConstraints { get; set; }
 
@@ -337,6 +345,71 @@ public partial class ContentDbContext : DbContext
                 .HasConstraintName("data_value_type_definition_id_fkey");
         });
 
+        modelBuilder.Entity<DesignEdge>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("design_edge_pkey");
+
+            entity.ToTable("design_edge", "content");
+
+            entity.HasIndex(e => e.ChildId, "design_edge_child_idx");
+
+            entity.HasIndex(e => new { e.ParentId, e.MemberName }, "design_edge_name_idx").IsUnique();
+
+            entity.HasIndex(e => new { e.ParentId, e.Position }, "design_edge_position_idx").IsUnique();
+
+            entity.Property(e => e.Id)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("id");
+            entity.Property(e => e.ChildId).HasColumnName("child_id");
+            entity.Property(e => e.MemberName).HasColumnName("member_name");
+            entity.Property(e => e.ParentId).HasColumnName("parent_id");
+            entity.Property(e => e.Position).HasColumnName("position");
+
+            entity.HasOne(d => d.Child).WithMany(p => p.DesignEdgeChildren)
+                .HasForeignKey(d => d.ChildId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("design_edge_child_id_fkey");
+
+            entity.HasOne(d => d.Parent).WithMany(p => p.DesignEdgeParents)
+                .HasForeignKey(d => d.ParentId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("design_edge_parent_id_fkey");
+        });
+
+        modelBuilder.Entity<DesignNode>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("design_node_pkey");
+
+            entity.ToTable("design_node", "content");
+
+            entity.HasIndex(e => e.Digest, "design_node_digest_idx").IsUnique();
+
+            entity.HasIndex(e => e.SourceRevisionId, "design_node_revision_idx");
+
+            entity.HasIndex(e => e.DataValueId, "design_node_value_idx");
+
+            entity.Property(e => e.Id)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("id");
+            entity.Property(e => e.BooleanValue).HasColumnName("boolean_value");
+            entity.Property(e => e.ChildCount).HasColumnName("child_count");
+            entity.Property(e => e.DataValueId).HasColumnName("data_value_id");
+            entity.Property(e => e.Digest).HasColumnName("digest");
+            entity.Property(e => e.Height).HasColumnName("height");
+            entity.Property(e => e.Kind).HasColumnName("kind");
+            entity.Property(e => e.NumberValue).HasColumnName("number_value");
+            entity.Property(e => e.SourceRevisionId).HasColumnName("source_revision_id");
+            entity.Property(e => e.TextValue).HasColumnName("text_value");
+
+            entity.HasOne(d => d.DataValue).WithMany(p => p.DesignNodes)
+                .HasForeignKey(d => d.DataValueId)
+                .HasConstraintName("design_node_data_value_id_fkey");
+
+            entity.HasOne(d => d.SourceRevision).WithMany(p => p.DesignNodes)
+                .HasForeignKey(d => d.SourceRevisionId)
+                .HasConstraintName("design_node_source_revision_id_fkey");
+        });
+
         modelBuilder.Entity<EnumerationItem>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("enumeration_item_pkey");
@@ -573,6 +646,33 @@ public partial class ContentDbContext : DbContext
                 .HasColumnName("public_id");
         });
 
+        modelBuilder.Entity<ModelDesign>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("model_design_pkey");
+
+            entity.ToTable("model_design", "content");
+
+            entity.HasIndex(e => e.RootNodeId, "model_design_root_idx");
+
+            entity.HasIndex(e => e.ModelVersionId, "model_design_version_idx").IsUnique();
+
+            entity.Property(e => e.Id)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("id");
+            entity.Property(e => e.ModelVersionId).HasColumnName("model_version_id");
+            entity.Property(e => e.RootNodeId).HasColumnName("root_node_id");
+
+            entity.HasOne(d => d.ModelVersion).WithOne(p => p.ModelDesign)
+                .HasForeignKey<ModelDesign>(d => d.ModelVersionId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("model_design_model_version_id_fkey");
+
+            entity.HasOne(d => d.RootNode).WithMany(p => p.ModelDesigns)
+                .HasForeignKey(d => d.RootNodeId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("model_design_root_node_id_fkey");
+        });
+
         modelBuilder.Entity<ModelType>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("model_type_pkey");
@@ -725,6 +825,37 @@ public partial class ContentDbContext : DbContext
                 .HasForeignKey(d => d.ValueTypeId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("property_definition_value_type_id_fkey");
+        });
+
+        modelBuilder.Entity<RevisionLayout>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("revision_layout_pkey");
+
+            entity.ToTable("revision_layout", "content");
+
+            entity.HasIndex(e => e.ContentRevisionId, "revision_layout_revision_idx").IsUnique();
+
+            entity.HasIndex(e => e.RootNodeId, "revision_layout_root_idx");
+
+            entity.HasIndex(e => e.SharedType, "revision_layout_shared_idx");
+
+            entity.Property(e => e.Id)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("id");
+            entity.Property(e => e.ContentRevisionId).HasColumnName("content_revision_id");
+            entity.Property(e => e.Name).HasColumnName("name");
+            entity.Property(e => e.RootNodeId).HasColumnName("root_node_id");
+            entity.Property(e => e.SharedType).HasColumnName("shared_type");
+
+            entity.HasOne(d => d.ContentRevision).WithOne(p => p.RevisionLayout)
+                .HasForeignKey<RevisionLayout>(d => d.ContentRevisionId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("revision_layout_content_revision_id_fkey");
+
+            entity.HasOne(d => d.RootNode).WithMany(p => p.RevisionLayouts)
+                .HasForeignKey(d => d.RootNodeId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("revision_layout_root_node_id_fkey");
         });
 
         modelBuilder.Entity<TypeConstraint>(entity =>

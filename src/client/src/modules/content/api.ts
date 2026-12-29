@@ -1,4 +1,5 @@
 import axios from 'axios'
+import type { LayoutDto, SharedAreaDto } from './designer-contracts.ts'
 import { httpClient } from '../../api/http-client.ts'
 import type {
   ActivationDto, ActivationRequest, ContentItemDto, ContentPageDto, ContentRevisionDto,
@@ -38,10 +39,23 @@ export async function getContentRevision(publicId: string, version: string, sign
   return (await httpClient.get<ContentRevisionDto>(`/content/items/${encodeURIComponent(publicId)}/revisions/${encodeURIComponent(version)}`, { signal })).data
 }
 
-export async function loadContentGraph(publicId: string, rootValueId: string, signal?: AbortSignal): Promise<ReadonlyMap<string, ContentValueDto>> {
+export async function listSharedAreas(modelVersionId: string, signal?: AbortSignal) {
+  return (await httpClient.get<SharedAreaDto[]>(`/content/model-versions/${encodeURIComponent(modelVersionId)}/shared-areas`, { signal })).data
+}
+
+export async function loadContentGraph(publicId: string, rootValueId: string, signal?: AbortSignal, layout?: LayoutDto | null): Promise<ReadonlyMap<string, ContentValueDto>> {
   const values = new Map<string, ContentValueDto>()
   const pending = new Set([rootValueId])
-  const discovered = new Set([rootValueId])
+  const areas = [...(layout?.areas ?? [])]
+  for (const area of areas) {
+    for (const block of area.blocks) {
+      pending.add(block.contentValueId)
+      if (block.settingsValueId) pending.add(block.settingsValueId)
+      areas.push(...block.areas)
+    }
+  }
+  if (pending.size > maxGraphNodes) throw new Error('В материале слишком много блоков. Откройте более раннюю версию.')
+  const discovered = new Set(pending)
   while (pending.size > 0) {
     signal?.throwIfAborted()
     const ids = Array.from(pending).slice(0, batchSize)
@@ -88,8 +102,11 @@ export function isContentConflict(error: unknown): boolean {
 
 export function contentErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
-    if (error.response?.status === 409) return 'Данные изменились на сервере.'
-    if (error.response?.status === 400) return 'Данные не соответствуют выбранной схеме.'
+    if (error.response?.status === 409) return 'Версии изменились на сервере. Проверьте последнюю версию и повторите действие.'
+    if (error.response?.status === 400) {
+      const title = error.response.data?.title
+      return typeof title === 'string' && /^[А-ЯЁ]/.test(title) ? title : 'Данные не соответствуют схеме. Проверьте значения полей и размещение блоков.'
+    }
     if (error.response?.status === 404) return 'Материал или версия не найдены.'
     if (error.response?.status === 413) return 'Превышен допустимый размер данных.'
     return 'Не удалось подключиться к серверу.'
