@@ -364,6 +364,7 @@ export function validateDraft(draft: DraftNode, schema: ModelSchemaDto): DraftIs
         constraints(child, property.constraints, [...path, code])
       }
     } else if (node.kind === 'array') {
+      if (field?.kind === 'media' && field.required && !node.items.length) add(path, 'Выберите хотя бы один файл.')
       if (type.itemTypeId === null) add(path, 'Тип элемента массива отсутствует.')
       else node.items.forEach((child, index) => visit(child, type.itemTypeId!, [...path, index.toString()], depth + 1, field?.many ? field : undefined, recheck && field?.many))
     } else {

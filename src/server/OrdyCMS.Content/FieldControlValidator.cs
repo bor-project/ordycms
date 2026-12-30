@@ -43,7 +43,7 @@ internal static class FieldControlValidator
         foreach (var control in type.Controls)
         {
             ValidateCondition(control.When, control.Key, keys);
-            if (control.Editor != "select")
+            if (control.Editor is not ("select" or "multiselect"))
             {
                 if (control.Choices is not null)
                 {
@@ -77,6 +77,7 @@ internal static class FieldControlValidator
         return control.Editor switch
         {
             "checkbox" => property == typeof(bool),
+            "multiselect" => property == typeof(IReadOnlyList<string>),
             "pairs" => control.Key == "pairs",
             "value" => control.Key == "initial",
             "number" or "text" or "textarea" or "email" or "date" or "select" => property == typeof(string),

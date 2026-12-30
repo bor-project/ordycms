@@ -7,6 +7,8 @@ import { createDraft, draftEquals, withDraftChanges } from '../draft.ts'
 import type { FieldDefinition } from '../fields/contracts.ts'
 import { fieldKinds } from '../fields/contracts.ts'
 import { ValueInput } from '../fields/ValueCheck.tsx'
+import { MediaInput } from './MediaInput.tsx'
+import { assignMedia, selectedMedia } from './media-draft.ts'
 import { CatalogList } from './CatalogList.tsx'
 import { PropertyExtension } from './ExtensionViews.tsx'
 import type { FormField } from '../designer-contracts.ts'
@@ -234,6 +236,27 @@ function ObjectField(props: ContainerProps & { node: ObjectDraft }) {
     const required = state?.required ?? property.isRequired
     const pointer = toPointer([...path, code])
     const editorKey = schema.designer?.editors.find(editor => editor.code === entry.editor)?.key
+    if (property.field?.kind === 'media') {
+      const field = property.field
+      const current = node.properties[code]
+      return <div key={code} className="content-scalar-field" data-content-path={pointer}>
+        <div className="content-field-heading">
+          <span className="content-field-label">{field.name}{required && <span className="content-required"> *</span>}</span>
+          <span className="content-kind">{fieldKinds.media}</span>
+        </div>
+        <MediaInput field={{ ...field, required }} values={selectedMedia(current)} disabled={disabled || field.readOnly}
+          change={ids => {
+            if (!ids.length && !required) {
+              if (current) removeProperty(code)
+              return
+            }
+            const value = current ?? createDraft(schema, property.typeDefinitionId, path.length + 1, field)
+            const itemType = types.get(property.typeDefinitionId)?.itemTypeId
+            changeProperty(code, assignMedia(value, ids, itemType))
+          }} />
+        <FieldErrors issues={props.issues.filter(issue => issue.path === pointer || issue.path.startsWith(pointer + '/'))} />
+      </div>
+    }
     if (!Object.hasOwn(node.properties, code)) return (
       <div className="content-optional-field" key={code}>
         <span>{label}{required && <span className="content-required" aria-hidden="true"> *</span>}</span>

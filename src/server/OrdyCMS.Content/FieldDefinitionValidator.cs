@@ -74,14 +74,18 @@ internal static partial class FieldDefinitionValidator
                 Require(levels, "Выберите уровни заголовков.");
                 break;
             case "media":
-                var media = field.MediaTypes;
-                if (media is not { Count: > 0 and <= 4 })
-                {
-                    throw Invalid("Выберите допустимые файлы.");
-                }
-                var validMedia = media.All(type => type is "image" or "video" or "audio" or "document")
+                var media = field.MediaTypes ?? [];
+                var known = BuiltInFieldTypes.MediaKinds;
+                var validMedia = media.Count <= known.Count && media.All(known.Contains)
                     && media.Distinct().Count() == media.Count;
                 Require(validMedia, "Выберите разные допустимые форматы медиа.");
+                if (!string.IsNullOrEmpty(field.MaxSizeMb))
+                {
+                    var allowed = int.TryParse(field.MaxSizeMb, NumberStyles.None, CultureInfo.InvariantCulture, out var size)
+                        && size is >= 1 and <= BuiltInFieldTypes.MaxMediaSizeMb;
+                    var message = $"Укажите размер файла от 1 до {BuiltInFieldTypes.MaxMediaSizeMb} МиБ.";
+                    Require(allowed, message);
+                }
                 break;
             case "slug":
             case "computed":
@@ -210,6 +214,7 @@ internal static partial class FieldDefinitionValidator
             && (kind == "rich" || string.IsNullOrEmpty(field.Headings))
             && (kind == "point" || string.IsNullOrEmpty(field.Precision) && string.IsNullOrEmpty(field.CoordFormat))
             && (kind == "code" || string.IsNullOrEmpty(field.Language))
+            && (kind == "media" || string.IsNullOrEmpty(field.MaxSizeMb))
             && (kind == "json" || string.IsNullOrEmpty(field.JsonSchema))
             && (kind is "relationship" or "join" || string.IsNullOrEmpty(field.MaxDepth) && string.IsNullOrEmpty(field.Filter))
             && (kind == "relationship" || string.IsNullOrEmpty(field.VersionMode))

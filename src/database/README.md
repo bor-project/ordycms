@@ -6,7 +6,7 @@ During initial development, schema changes recreate a single `InitialContent` mi
 
 Use a separate reference database for schema edits. `scaffold-dbcontext.ps1` without `-MigrationName`, or `scaffold-dbcontext.sh` without an argument, reverse-engineers its `content` tables and builds the updated model. When the model differs from the snapshot, the command regenerates the single initial migration, including PostgreSQL behavior operations. An unchanged model leaves the migration files intact. A failed scaffold, build, or migration generation restores the previous C# sources, including uncommitted changes.
 
-Apply the regenerated initial migration only to an empty development schema. Stop the application, preserve any data that is needed, and recreate the owned `content` and `content_migrations` schemas in the development database before running `update-database.ps1` or `update-database.sh`. Recreating these schemas removes their content and EF history. Do not drop an entire shared database or unrelated schemas. A new migration ID cannot update a database initialized from an earlier baseline in place.
+Apply the regenerated initial migration only to an empty development schema. Stop the application, preserve any data that is needed, and recreate the dependent `media` and `media_migrations` schemas first, followed by `content` and `content_migrations` in the development database before running `update-database.ps1` or `update-database.sh`. Recreating these schemas removes their content and EF history. Do not drop an entire shared database or unrelated schemas. A new migration ID cannot update a database initialized from an earlier baseline in place.
 
 When an incremental migration is explicitly requested, pass its English identifier:
 
@@ -21,6 +21,16 @@ bash ./src/misc/scripts/scaffold-dbcontext.sh AddContentFeature
 Handwritten configuration stays outside generated `Context` and `Entity`. PostgreSQL functions, triggers, and foreign-key deferrability use typed C# migration operations under `OrdyCMS.Data/PostgreSql`; the registered provider generator emits their SQL. Regenerated initial migrations call `ContentInitialBehaviorV1.Up` after creating the tables and seeds, and `Down` before dropping the tables. No external SQL files are required. Reverse engineering does not import function or trigger bodies: update the C# behavior definitions when recreating the development baseline, or add explicit operations for an incremental migration.
 
 Checks, fixed catalog seeds, and supplemental defaults belong to `Model/ContentDbContextConfiguration.cs`; update that configuration when changing those definitions. Scaffolding alone does not import all of them. Catalog extensions append new entries with explicit management of the catalog insert guard. Existing catalog entries remain immutable; application model migrations do not use UpdateData or DeleteData.
+
+## Media storage
+
+`MediaDbContext` has an independent initial EF migration under `../server/OrdyCMS.Data/Media/Migrations`. The update scripts run it after Content. The history schema is `media_migrations`. The Content scaffold command only owns the Content model. When adding Media to an existing current Content database, running the update script initializes the missing Media schema and preserves the existing content. If only the Media baseline changes, preserve the current Content schemas and recreate only the disposable `media` and `media_migrations` schemas. Back up any files and data you need first.
+
+All eleven `media` tables use bigint identity keys. Statement triggers reject UPDATE, DELETE and TRUNCATE. `asset` identifies the public UUID, `blob` describes an immutable file and stores the 32-byte SHA-256 digest of its original bytes, and `revision` stores its name, alternative text and blob reference. `publication` selects a revision or withdraws it. `removal` hides the asset and retains history. `reference` and `reference_kind` connect a content revision to its assets and accepted types. A foreign key references `content.content_revision`. The modules currently share a PostgreSQL database for transactional validation.
+
+`folder` holds a stable public UUID. The latest `folder_revision` defines its name and parent. A `folder_removal` hides an empty folder. The latest `placement` records the file's current folder. A null folder or no placement denotes the root. These records are independent of media revisions and publication. Moving a subtree appends a single folder revision. Folder changes serialize under a PostgreSQL table lock while file placements can run concurrently across different assets.
+
+Back up the configured storage directory together with the database. Start with a new storage directory when testing a disposable database.
 
 ## Append-only model
 

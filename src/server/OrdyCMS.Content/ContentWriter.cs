@@ -11,14 +11,19 @@ internal sealed partial class ContentWriter : IContentWriter
 {
     private readonly IDbContextFactory<ContentDbContext> _factory;
     private readonly ContentOptions _options;
+    private readonly IMediaBindings? _media;
 
     /// <summary>
     /// ctor
     /// </summary>
-    public ContentWriter(IDbContextFactory<ContentDbContext> factory, IOptions<ContentOptions> options)
+    public ContentWriter(
+        IDbContextFactory<ContentDbContext> factory,
+        IOptions<ContentOptions> options,
+        IMediaBindings? media = null)
     {
         _factory = factory;
         _options = options.Value;
+        _media = media;
     }
 
     public async Task<ContentRevisionDto> CreateAsync(CreateContentRequest request, CancellationToken cancellationToken)
@@ -90,6 +95,7 @@ internal sealed partial class ContentWriter : IContentWriter
         var layouts = new LayoutBuilder(database, builder, revision, _options);
         var layout = await layouts.SaveAsync(request.Layout, basis.Id, cancellationToken).ConfigureAwait(false);
         await InstancePublication.ValidateTargetsAsync(database, revision.Id, cancellationToken).ConfigureAwait(false);
+        await layouts.Media.BindAsync(database, revision.Id, _media, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         var result = Describe(revision, publicId, root.RootValueId);
         return result with { Layout = layout, IsStatic = builder.Bindings.IsStatic };
@@ -121,6 +127,10 @@ internal sealed partial class ContentWriter : IContentWriter
             await SiteValues.RequireAvailableAsync(database, itemId, targetId.Value, cancellationToken).ConfigureAwait(false);
         }
         await InstancePublication.ValidateAsync(database, itemId, targetId, cancellationToken).ConfigureAwait(false);
+        if (targetId.HasValue && _media is not null)
+        {
+            await _media.ValidatePublicationAsync(database, targetId.Value, cancellationToken).ConfigureAwait(false);
+        }
         var activation = new ContentActivation { ContentItemId = itemId, ContentRevisionId = targetId };
         database.ContentActivations.Add(activation);
         await database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

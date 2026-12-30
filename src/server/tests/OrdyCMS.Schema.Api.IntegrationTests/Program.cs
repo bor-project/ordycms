@@ -28,6 +28,8 @@ builder.Logging.SetMinimumLevel(LogLevel.Critical);
 builder.Services.AddProblemDetails();
 builder.Services.AddContentApi();
 builder.Services.AddSingleton<IFieldType, CaptionFieldType>();
+var media = new MediaBindingProbe();
+builder.Services.AddSingleton<IMediaBindings>(media);
 builder.Services.AddContentPersistence(connection);
 builder.Services.AddContentModule(options =>
 {
@@ -158,6 +160,7 @@ try
     await designer.RunStaticWidgetsAsync(pages).ConfigureAwait(false);
     await designer.RunFieldsAsync().ConfigureAwait(false);
     await designer.RunBlueprintsAsync().ConfigureAwait(false);
+    await designer.RunMediaFieldsAsync(media).ConfigureAwait(false);
     await VerifySemanticReuseAsync(client, token).ConfigureAwait(false);
     await VerifyPerformanceAsync(client, token).ConfigureAwait(false);
     Console.WriteLine("All schema authoring API integration checks passed.");

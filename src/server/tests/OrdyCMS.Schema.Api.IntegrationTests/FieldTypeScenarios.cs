@@ -74,6 +74,19 @@ internal sealed partial class DesignerScenarios
             Check(standard, error);
         }
 
+        var media = catalog["media"].Controls;
+        var categories = media.Single(control => control.Key == "mediaTypes");
+        var kindsAllowed = categories.Choices?.Select(choice => choice.Value).ToArray();
+        var choicesExposed = categories is { Tab: "basic", Editor: "multiselect" }
+            && kindsAllowed is ["image", "video", "audio", "document"];
+        Check(choicesExposed, "Media must expose the allowed file categories.");
+        var size = media.Single(control => control.Key == "maxSizeMb");
+        var bounded = size is { Tab: "basic", Editor: "number", Min: 1, Max: 20 };
+        Check(bounded, "The file size control must expose the upload bounds.");
+        var many = media.Single(control => control.Key == "manyMax");
+        var multiple = many is { Tab: "additional", Editor: "number", When.Key: "many" };
+        Check(multiple, "Media count limits must depend on multiple selection.");
+
         var text = catalog["text"].Controls;
         var pattern = text.Single(control => control.Key == "pattern");
         var additionalPattern = pattern is { Tab: "additional", Editor: "text" };

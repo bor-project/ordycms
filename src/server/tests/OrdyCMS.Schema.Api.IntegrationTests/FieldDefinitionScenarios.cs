@@ -31,7 +31,9 @@ internal static class FieldDefinitionScenarios
             number with { Step = "0" }, number with { Format = "int" }, number with { Max = "0" },
             date with { Initial = "2025-02-29T10:15" }, flag with { Initial = "yes" },
             options with { Pairs = [["A", "end"], ["B", "end"]] }, options with { Initial = "missing" },
-            point with { Initial = "0,-91" }, media with { MediaTypes = [] }, media with { ManyMin = "5" },
+            point with { Initial = "0,-91" }, media with { MediaTypes = ["video", "video"] }, media with { ManyMin = "5" },
+            media with { MediaTypes = ["unknown"] }, media with { MaxSizeMb = "0" }, media with { MaxSizeMb = "21" },
+            media with { MaxSizeMb = "1.5" }, text with { MaxSizeMb = "1" },
             json with { Initial = "[" }, json with { JsonSchema = "[]" }, email with { Initial = "mail" },
             rich with { Headings = "h7" }, code with { Language = "unsupported" }
         };

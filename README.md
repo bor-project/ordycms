@@ -17,7 +17,8 @@
 | Каталог | Назначение |
 | --- | --- |
 | `src/database/tests` | Проверки ограничений PostgreSQL |
-| `src/server/OrdyCMS.Data` | EF-модель, DI и миграции |
+| `src/server/OrdyCMS.Data` | EF-модели Content и Media, DI и миграции |
+| `src/server/OrdyCMS.Media` | Медиатека, файловое хранилище, кеш и публикация |
 | `src/server/OrdyCMS.Content` | Создание схем, версии, чтение и правка контента |
 | `src/server/OrdyCMS.Data/Entity` | Сущности из Scaffold-DbContext |
 | `src/server/OrdyCMS.Data/Context` | Сгенерированный ContentDbContext |
@@ -55,6 +56,12 @@
 
 В «Контенте» создайте и опубликуйте схемы виджета, страницы и сайта. В «Сайтах» создайте экземпляр от опубликованной схемы сайта. Добавляйте страницы и виджеты внутри родителя. Одна схема поддерживает разные скелетоны сайтов. Общие экземпляры доступны на вкладке «Статические». Подробнее в [инструкции клиента](src/client/README.md) и [описании API](src/server/OrdyCMS.Content/README.md).
 
+## Медиа
+
+Раздел `/media` хранит файлы, их названия и альтернативный текст. Создавайте вложенные папки и перетаскивайте файлы в область загрузки открытой папки. При перемещении файла его URL и публикация сохраняются. После загрузки откройте файл и нажмите «Опубликовать». В конструкторе выберите тип поля «Медиа». Укажите допустимые категории, размер и количество. В экземпляре можно выбрать опубликованный файл или загрузить новый через «Опубликовать и выбрать».
+
+Отдельное приложение читает метаданные по `GET /api/media/{publicId}/published` и использует поле `url` для получения файла. Для отпечатка изображения добавьте к файловому URL `?width=800&format=webp&quality=85`. Сервер создаст копию при первом запросе. Без параметров URL отдаёт оригинал. Настройки хранения, кеширования, версий и список методов приведены в [описании модуля](src/server/OrdyCMS.Media/README.md).
+
 ## Запуск
 
 Требуются SDK из `global.json`, PostgreSQL и Node.js, совместимый с `src/client/package.json`. База и роль PostgreSQL должны существовать до применения миграции.
@@ -87,7 +94,7 @@ unset ConnectionStrings__Content
 dotnet run --project src/server/OrdyCMS.Api
 ```
 
-После миграции примеры снимают переменную только в текущем процессе, чтобы API использовал настроенные User Secrets. Скрипты вызывают `dotnet ef database update` для `ContentDbContext` из проекта `OrdyCMS.Data`. Первичная миграция создаёт схему `content` и встроенные справочники; история хранится в `content_migrations`. API не применяет миграции при запуске.
+После миграции примеры снимают переменную только в текущем процессе, чтобы API использовал настроенные User Secrets. Скрипты вызывают `dotnet ef database update` сначала для `ContentDbContext`, затем для `MediaDbContext` из проекта `OrdyCMS.Data`. Контексты используют схемы `content` и `media` с отдельными историями `content_migrations` и `media_migrations`. API не применяет миграции при запуске.
 
 ```shell
 cd src/client
@@ -134,7 +141,7 @@ powershell -NoProfile -File src/misc/scripts/scaffold-dbcontext.ps1
 bash src/misc/scripts/scaffold-dbcontext.sh
 ```
 
-3. Пересоздать принадлежащие приложению схемы `content` и `content_migrations` в выбранной базе разработки и применить initial через `update-database.ps1` или `update-database.sh`. Остальные схемы общей базы сохраняются. Порядок описан в [src/database/README.md](src/database/README.md).
+3. В одноразовой базе для разработки пересоздать зависимые схемы `media`, `media_migrations`, а затем `content` и `content_migrations` и применить initial через `update-database.ps1` или `update-database.sh`. Остальные схемы общей базы сохраняются. Порядок описан в [src/database/README.md](src/database/README.md).
 
 Инкрементальная миграция создаётся только по отдельному запросу: параметр PowerShell `-MigrationName AddContentFeature` или аргумент Bash `AddContentFeature` явно включает этот режим.
 
@@ -166,6 +173,7 @@ set "ORDYCMS_TEST_CONNECTION=Host=localhost;Port=5432;Database=ordycms_test;User
 dotnet run --project src\server\tests\OrdyCMS.Content.IntegrationTests
 dotnet run --project src\server\tests\OrdyCMS.Content.Api.IntegrationTests
 dotnet run --project src\server\tests\OrdyCMS.Schema.Api.IntegrationTests
+dotnet run --project src\server\tests\OrdyCMS.Media.IntegrationTests
 ```
 
 Используется только отдельная временная тестовая база: проверки реальных commit и конкурентной записи оставляют тестовые версии. Тесты проверяют запись графа, переиспользование неизменённых узлов, запрет изменения сохранённых версий, историю активаций и конкурентную запись. Отдельный HTTP-проект схем проверяет типы, ограничения, перечисления, рекурсивные группы, восстановление старых снимков и сохранение схемы существующего контента. Проверки SQL выполняются с откатом и описаны в [src/database/README.md](src/database/README.md).

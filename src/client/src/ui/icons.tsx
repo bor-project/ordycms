@@ -65,6 +65,21 @@ export function LogoMark({ className }: IconProps) {
   )
 }
 
+export function SearchIcon(props: IconProps) {
+  return <Icon {...props}><circle cx="10.5" cy="10.5" r="6.8" /><path d="m16 16 5 5" /></Icon>
+}
+
+export function UploadIcon(props: IconProps) {
+  return <Icon {...props}>
+    <path d="M12 15V3m-5 5 5-5 5 5" />
+    <path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
+  </Icon>
+}
+
+export function FolderIcon(props: IconProps) {
+  return <Icon {...props}><path d="M3 19V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM3 10h18" /></Icon>
+}
+
 export function MediaIcon(props: IconProps) {
   return <Icon {...props}><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="9" cy="9" r="2" /><path d="m3 18 5-5 3 3 5-6 5 6" /></Icon>
 }

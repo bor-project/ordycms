@@ -25,6 +25,7 @@ internal sealed partial class ContentWriter
         var layouts = new LayoutBuilder(database, builder, revision, _options);
         var savedLayout = await layouts.SaveAsync(layout, null, token).ConfigureAwait(false);
         await InstancePublication.ValidateTargetsAsync(database, revision.Id, token).ConfigureAwait(false);
+        await layouts.Media.BindAsync(database, revision.Id, _media, token).ConfigureAwait(false);
         var result = Describe(revision, item.PublicId, root.RootValueId);
         return result with { Layout = savedLayout, IsStatic = isStatic };
     }
@@ -105,6 +106,10 @@ internal sealed partial class ContentWriter
             var revisionId = ContentIdentifiers.Positive(instance.Id, nameof(instance.Id));
             var itemId = await database.ContentRevisions.Where(row => row.Id == revisionId)
                 .Select(row => row.ContentItemId).SingleAsync(token).ConfigureAwait(false);
+            if (_media is not null)
+            {
+                await _media.ValidatePublicationAsync(database, revisionId, token).ConfigureAwait(false);
+            }
             var publication = new ContentActivation { ContentItemId = itemId, ContentRevisionId = revisionId };
             database.ContentActivations.Add(publication);
             await database.SaveChangesAsync(token).ConfigureAwait(false);

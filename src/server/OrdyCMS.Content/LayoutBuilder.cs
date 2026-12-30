@@ -23,6 +23,8 @@ internal sealed class LayoutBuilder
     private Dictionary<string, AreaType> _areas = [];
     private int _remaining;
 
+    internal MediaFields Media { get; } = new();
+
     /// <summary>
     /// ctor
     /// </summary>
@@ -148,7 +150,7 @@ internal sealed class LayoutBuilder
         await _database.SaveChangesAsync(token).ConfigureAwait(false);
         if (designer is not null)
         {
-            await BoundFieldValues.ValidateAsync(_database, _revision, designer, _options, token).ConfigureAwait(false);
+            await BoundFieldValues.ValidateAsync(_database, _revision, designer, Media, _options, token).ConfigureAwait(false);
         }
     }
 

@@ -37,6 +37,7 @@ export interface FieldDefinition {
   quotes?: boolean
   images?: boolean
   mediaTypes?: string[]
+  maxSizeMb?: string
   displayPreview?: boolean
   precision?: string
   coordFormat?: string

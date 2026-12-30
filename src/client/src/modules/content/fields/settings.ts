@@ -10,7 +10,7 @@ export function defaultSettings(kind: FieldKind): Partial<FieldDefinition> {
     options: { pairs: [['', '']], appearance: 'select' },
     email: { autocomplete: 'email' },
     rich: { headings: 'h2-h4', bold: true, italic: true, links: true, lists: true },
-    media: { mediaTypes: ['image'], displayPreview: true },
+    media: { mediaTypes: ['image', 'video', 'audio', 'document'], displayPreview: true },
     point: { coordFormat: 'decimal', precision: '6' },
     code: { language: 'javascript', lineNumbers: true },
     slug: { allowManual: true, transliterate: true },
@@ -138,7 +138,9 @@ export function settingsIssue(field: FieldDefinition): string {
   if (kind === 'number' && (!step || numericIssue(field, step) || compareExactNumbers(step, '0') !== 1)) {
     return 'Укажите положительный шаг в выбранном формате числа.'
   }
-  if (kind === 'media' && !field.mediaTypes?.length) return 'Выберите допустимые файлы.'
+  if (kind === 'media' && field.maxSizeMb && (!whole(field.maxSizeMb, 20) || Number(field.maxSizeMb) < 1)) {
+    return 'Укажите размер от 1 до 20 МиБ.'
+  }
   if (kind === 'point' && !whole(field.precision ?? '6', 8)) return 'Укажите от 0 до 8 знаков после запятой.'
   if (kind === 'join' && !field.reverseField) return 'Выберите поле связи.'
   if ((kind === 'slug' || kind === 'computed') && !field.source) return 'Выберите исходное поле.'

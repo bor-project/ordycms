@@ -43,7 +43,7 @@ export interface BlueprintSummary {
 }
 export type FieldSettingKey = Exclude<keyof FieldDefinition, 'kind'>
 export type FieldTab = 'basic' | 'additional'
-export const fieldEditors = ['text', 'textarea', 'email', 'number', 'checkbox', 'select', 'date', 'pairs', 'value'] as const
+export const fieldEditors = ['text', 'textarea', 'email', 'number', 'checkbox', 'select', 'multiselect', 'date', 'pairs', 'value'] as const
 export interface FieldCondition {
   key: FieldSettingKey
   values: string[]

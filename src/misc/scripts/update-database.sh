@@ -15,3 +15,7 @@ cd "$ordy_root"
     --project 'src/server/OrdyCMS.Data' \
     --startup-project 'src/server/OrdyCMS.Api' \
     --context ContentDbContext
+"$ordy_dotnet" ef database update \
+    --project 'src/server/OrdyCMS.Data' \
+    --startup-project 'src/server/OrdyCMS.Api' \
+    --context MediaDbContext

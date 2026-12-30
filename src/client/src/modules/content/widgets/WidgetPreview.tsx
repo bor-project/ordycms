@@ -6,7 +6,8 @@ import { ListCheck } from '../fields/ListCheck.tsx'
 import type { TrialItem } from '../fields/model.ts'
 import { validateValue } from '../fields/settings.ts'
 import { useTargets } from '../fields/use-targets.ts'
-import { MediaExample, PatternResult, PreviewOptions, ValueInput } from '../fields/ValueCheck.tsx'
+import { MediaInput } from '../components/MediaInput.tsx'
+import { PatternResult, PreviewOptions, ValueInput } from '../fields/ValueCheck.tsx'
 import { isSupportedDecimal, parseExactNumber } from '../numeric.ts'
 import type { WidgetMember } from './contracts.ts'
 import './preview.css'
@@ -34,6 +35,9 @@ function SampleInput({ field, values, change }: {
   const id = useId()
   const caption = field.name + (field.required ? ' *' : '')
   const first = values[0] ?? ''
+  if (field.kind === 'media') {
+    return <><legend>{caption}</legend><MediaInput field={field} disabled={field.readOnly} values={values} change={change} /></>
+  }
   if (field.kind === 'options' && field.many) {
     return <PreviewOptions field={{ ...field, name: caption }} values={values} update={change} />
   }
@@ -122,7 +126,6 @@ function Samples({ members }: Props) {
     {visible.map(({ definition: field }) => {
       const { code, kind, required } = field
       const caption = field.name + (required ? ' *' : '')
-      if (kind === 'media') return <fieldset key={code} disabled={field.readOnly}><MediaExample field={{ ...field, name: caption }} /></fieldset>
       if (kind === 'list') return <fieldset className="widget-list" key={code} disabled={field.readOnly}>
         <legend>{caption}</legend>
         <SampleList field={field} rows={lists.get(code) ?? []} change={rows => setLists(new Map(lists).set(code, rows))} />

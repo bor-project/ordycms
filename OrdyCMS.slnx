@@ -5,4 +5,6 @@
   <Project Path="src/server/OrdyCMS.Content/OrdyCMS.Content.csproj" />
   <Project Path="src/server/tests/OrdyCMS.Content.Api.IntegrationTests/OrdyCMS.Content.Api.IntegrationTests.csproj" />
   <Project Path="src/server/tests/OrdyCMS.Schema.Api.IntegrationTests/OrdyCMS.Schema.Api.IntegrationTests.csproj" />
+  <Project Path="src/server/OrdyCMS.Media/OrdyCMS.Media.csproj" />
+  <Project Path="src/server/tests/OrdyCMS.Media.IntegrationTests/OrdyCMS.Media.IntegrationTests.csproj" />
 </Solution>

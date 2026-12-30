@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { CloseIcon } from '../../../ui/icons.tsx'
+import { MediaInput } from '../components/MediaInput.tsx'
 import { staticItems } from './api.ts'
 import type { FieldDefinition, FieldTarget } from './contracts.ts'
 import { atLimit, countIssue } from './model.ts'
@@ -90,6 +91,8 @@ export function ListCheck(props: Props) {
             onChange={event => update({ value: event.target.value })} /></label>
           : def?.kind === 'list' ? remaining > 1 && <ListCheck editing={editing} field={def} targets={targets} rows={row.children ?? []}
             remaining={Math.min(Number(def.depth ?? 5), remaining - 1)} change={children => update({ children })} />
+          : def?.kind === 'media' ? <MediaInput field={{ ...def, many: false, manyMin: '', manyMax: '' }}
+            values={row.value ? [row.value] : []} change={values => update({ value: values[0] ?? '' })} />
           : def && <label>Значение<ValueInput field={def} name={'sample_' + row.key} value={row.value}
             change={value => update({ value })} /></label>}
       </div>

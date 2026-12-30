@@ -12,6 +12,7 @@ internal static class BoundFieldValues
         ContentDbContext database,
         ContentRevision revision,
         Designer designer,
+        MediaFields media,
         ContentOptions options,
         CancellationToken token)
     {
@@ -21,7 +22,7 @@ internal static class BoundFieldValues
         }
         if (designer.Blueprint is { } blueprint)
         {
-            await BlueprintValues.ValidateAsync(database, revision.Id, blueprint, token).ConfigureAwait(false);
+            await BlueprintValues.ValidateAsync(database, revision.Id, blueprint, media, token).ConfigureAwait(false);
             return;
         }
         var definitions = await FieldBindings.ResolveAsync(database, designer, token).ConfigureAwait(false);
@@ -32,6 +33,8 @@ internal static class BoundFieldValues
 
         var bindings = new Dictionary<(string Owner, string Property), FieldDefinition>();
         var forms = designer.Types.ToDictionary(form => form.Code);
+        var children = await FieldDefinitionValidator.ResolveListFieldsAsync(database, definitions.Values, token)
+            .ConfigureAwait(false);
         var hidden = await WidgetConditionValues.ValidateAsync(database, revision.Id, designer, forms, definitions, token)
             .ConfigureAwait(false);
         foreach (var form in designer.Types)
@@ -39,6 +42,7 @@ internal static class BoundFieldValues
             foreach (var field in FieldBindings.EffectiveReferences(form, forms))
             {
                 var definition = definitions[field.FieldRef!];
+                media.Add(form.Code, field.Code, definition, children);
                 if (definition.Kind == "list" || FieldDefinitionValidator.NeedsScalarCheck(definition))
                 {
                     bindings[(form.Code, field.Code)] = definition;
@@ -110,8 +114,6 @@ internal static class BoundFieldValues
             return;
         }
 
-        var parents = lists.Select(row => row.Field);
-        var children = await FieldDefinitionValidator.ResolveListFieldsAsync(database, parents, token).ConfigureAwait(false);
         var ids = lists.Select(row => row.ValueId).Distinct().ToArray();
         var data = await database.ArrayItems.AsNoTracking().Where(item => ids.Contains(item.ArrayValueId))
             .Select(item => new ListEntry

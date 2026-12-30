@@ -36,6 +36,22 @@ function SettingEditor({ field, control, change }: EditorProps) {
         {!control.choices?.some(choice => choice.value === input.value) && <option value="">Выберите значение</option>}
         {control.choices?.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
       </select></label>
+    case 'multiselect': {
+      const selected = Array.isArray(value) && value.length ? new Set<string>(value as string[])
+        : new Set(control.choices?.map(choice => choice.value))
+      return <fieldset className="field-checks"><legend>{label}</legend>
+        {control.choices?.map(choice => <label key={choice.value} className="field-check">
+          <input type="checkbox" name={key} value={choice.value} checked={selected.has(choice.value)}
+            disabled={selected.size === 1 && selected.has(choice.value)}
+            onChange={event => {
+              const next = new Set(selected)
+              if (event.target.checked) next.add(choice.value)
+              else next.delete(choice.value)
+              change({ [key]: [...next] })
+            }} />{choice.label}
+        </label>)}
+      </fieldset>
+    }
     case 'pairs':
       return <fieldset><legend>{label}</legend><FieldPairs field={field} change={change} /></fieldset>
     case 'value':
@@ -105,6 +121,7 @@ const typeIcons: Partial<Record<FieldType['kind'], string>> = {
   date: 'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM7 3v4M17 3v4M3 10h18',
   options: 'M4 6h.1M4 12h.1M4 18h.1M9 6h11M9 12h11M9 18h11',
   email: 'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM2 7l10 7L22 7',
+  media: 'M3 4h18v16H3zM3 16l5-5 5 5 3-3 5 5M14 8a1 1 0 1 0 2 0 1 1 0 1 0-2 0',
   rich: 'M4 5h16M4 10h10M4 15h16M4 20h8',
   point: 'M12 21S5 14 5 10a7 7 0 0 1 14 0c0 4-7 11-7 11ZM12 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
   code: 'm7 7-5 5 5 5M17 7l5 5-5 5M14 4l-4 16',

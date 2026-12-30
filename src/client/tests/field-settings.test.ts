@@ -63,7 +63,11 @@ test('enum defaults reference distinct API values, not translated labels', () =>
 })
 
 test('media, multiplicity, points and JSON settings reject incompatible values', () => {
-  assert.ok(settingsIssue(field('media', { mediaTypes: [] })))
+  assert.equal(settingsIssue(field('media', { mediaTypes: [] })), '')
+  assert.ok(settingsIssue(field('media', { maxSizeMb: '0' })))
+  assert.ok(settingsIssue(field('media', { maxSizeMb: '21' })))
+  assert.ok(settingsIssue(field('media', { maxSizeMb: '3.5' })))
+  assert.equal(settingsIssue(field('media', { maxSizeMb: '20' })), '')
   assert.ok(settingsIssue(field('media', { many: true, manyMin: '2', manyMax: '1' })))
   assert.equal(settingsIssue(field('point', { initial: '-180, 90' })), '')
   assert.ok(settingsIssue(field('point', { initial: '180, 91' })))

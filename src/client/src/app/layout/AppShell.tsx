@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useMatches, useNavigation } from 'react-router'
 import { usePluginRegistry } from '../../plugins/index.ts'
-import { ChevronRightIcon, CloseIcon, ModelIcon, MediaIcon, PulseIcon, LogoMark, MenuIcon, PanelIcon, PluginsIcon } from '../../ui/icons.tsx'
+import { ChevronRightIcon, CloseIcon, ModelIcon, PulseIcon, LogoMark, MenuIcon, PanelIcon, PluginsIcon } from '../../ui/icons.tsx'
 
 const collapsePreference = 'ordycms.sidebar.collapsed.v1'
 const mobileQuery = '(max-width: 767px)'
@@ -169,29 +169,28 @@ export function AppShell({ initialLoading = false }: { initialLoading?: boolean 
                   <ChevronRightIcon className="navigation-label nav-arrow" />
                 </button>}
                 <ul id={content ? 'content-navigation' : undefined} className="navigation-list" hidden={!expanded}>
-                  {group.id === 'system' && <>
-                    <li><button type="button" disabled className="navigation-item" aria-label="Медиа" title="Медиа">
-                      <MediaIcon className="navigation-icon" /><span className="navigation-label">Медиа</span>
-                    </button></li>
-                    <li><button type="button" disabled className="navigation-item" aria-label="Диагностика" title="Диагностика">
-                      <PulseIcon className="navigation-icon" /><span className="navigation-label">Диагностика</span>
-                    </button></li>
-                  </>}
                   {items.map(item => {
                     const ItemIcon = item.icon ?? PluginsIcon
                     return (
-                      <li key={item.id}>
-                        <NavLink
-                          aria-label={item.label}
-                          className={({ isActive }) => `navigation-item${isActive ? ' is-active' : ''}`}
-                          end={item.path === '/'}
-                          title={collapsed && !isMobile ? item.label : undefined}
-                          to={item.path}
-                        >
-                          {!content && <ItemIcon className="navigation-icon" />}
-                          <span className="navigation-label">{item.label}</span>
-                        </NavLink>
-                      </li>
+                      <Fragment key={item.id}>
+                        {item.id === 'ordycms.core:plugins' && <li>
+                          <button type="button" disabled className="navigation-item" aria-label="Диагностика" title="Диагностика">
+                            <PulseIcon className="navigation-icon" /><span className="navigation-label">Диагностика</span>
+                          </button>
+                        </li>}
+                        <li>
+                          <NavLink
+                            aria-label={item.label}
+                            className={({ isActive }) => `navigation-item${isActive ? ' is-active' : ''}`}
+                            end={item.path === '/'}
+                            title={collapsed && !isMobile ? item.label : undefined}
+                            to={item.path}
+                          >
+                            {!content && <ItemIcon className="navigation-icon" />}
+                            <span className="navigation-label">{item.label}</span>
+                          </NavLink>
+                        </li>
+                      </Fragment>
                     )
                   })}
                 </ul>

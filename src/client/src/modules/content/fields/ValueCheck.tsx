@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { MediaInput } from '../components/MediaInput.tsx'
 import { slug } from './contracts.ts'
 import type { FieldDefinition, FieldTarget } from './contracts.ts'
 import { versionedName } from './model.ts'
@@ -104,29 +105,11 @@ export function PreviewOptions({ field, values, update }: {
   </fieldset>
 }
 
-const fileFilters: Record<string, string> = {
-  image: 'image/*', video: 'video/*', audio: 'audio/*', document: '.doc,.docx,.odt,.pdf,.txt,.rtf,.xls,.xlsx,.ods,.ppt,.pptx',
-}
-
-export function MediaExample({ field }: { field: FieldDefinition }) {
-  const [files, setFiles] = useState<File[]>()
-  const filters = field.mediaTypes?.flatMap(type => fileFilters[type].split(',')) ?? []
-  const unsupported = files?.some(file => !filters.some(filter => filter.startsWith('.')
-    ? file.name.toLowerCase().endsWith(filter) : file.type.startsWith(filter.slice(0, -1))))
-  const min = Math.max(Number(field.manyMin || 0), field.required ? 1 : 0)
-  const max = field.many ? Number(field.manyMax || Infinity) : 1
-  const issue = !files ? '' : unsupported ? 'Выберите файл допустимого типа.'
-    : files.length < min ? 'Минимальное количество файлов ' + min + '.'
-      : files.length > max ? 'Максимальное количество файлов ' + max + '.' : ''
-  return <>
-    <label>{field.name || 'Файл'}
-      <input type="file" multiple={field.many} accept={filters.join(',')}
-        onChange={event => setFiles(Array.from(event.target.files ?? []))} />
-    </label>
-    <output className="field-check-result">
-      {issue ? <span className="field-check-error">{issue}</span> : files?.length ? 'Значение подходит' : null}
-    </output>
-  </>
+function MediaExample({ field }: { field: FieldDefinition }) {
+  const [values, change] = useState<string[]>([])
+  return <fieldset><legend>{field.name || 'Файл'}</legend>
+    <MediaInput field={field} values={values} change={change} />
+  </fieldset>
 }
 
 function Example({ field, targets }: { field: FieldDefinition; targets: FieldTarget[] }) {

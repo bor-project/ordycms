@@ -32,11 +32,19 @@ internal static class BlueprintValues
         ContentDbContext database,
         long revisionId,
         Blueprint root,
+        MediaFields media,
         CancellationToken token)
     {
         var index = Children(root).DistinctBy(child => child.TypeCode)
             .ToDictionary(child => child.TypeCode!, child => child.Target!);
         index.Add(root.Code, root);
+        foreach (var (owner, type) in index)
+        {
+            foreach (var field in type.Fields)
+            {
+                media.Add(owner, field.Code, field);
+            }
+        }
         var codes = index.Keys.ToArray();
         var owners = await database.DataValues.AsNoTracking()
             .Where(value => value.ContentRevisionId == revisionId && value.InstanceReference == null

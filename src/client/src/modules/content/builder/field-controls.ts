@@ -20,7 +20,7 @@ export function fieldTypeIssue(type?: FieldType): string {
     const position = control.tab + '/' + control.order
     if (!tabs.some(tab => tab.key === control.tab) || !Number.isInteger(control.order)
       || positions.has(position) || keys.has(control.key) || !control.label
-      || (control.editor === 'select' && !control.choices?.length)) {
+      || ((control.editor === 'select' || control.editor === 'multiselect') && !control.choices?.length)) {
       return 'Не удалось построить форму. Попросите администратора проверить настройки типа поля.'
     }
     positions.add(position)

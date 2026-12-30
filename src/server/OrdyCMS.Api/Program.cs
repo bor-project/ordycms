@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using OrdyCMS.Api.Health;
 using OrdyCMS.Api.Http;
 using OrdyCMS.Api.Content;
+using OrdyCMS.Api.Media;
+using OrdyCMS.Media;
 using OrdyCMS.Content;
 using OrdyCMS.Data;
 using Serilog;
@@ -29,6 +31,7 @@ try
         ?? throw new InvalidOperationException("ConnectionStrings:Content is required."));
     builder.Services.AddContentModule(options => builder.Configuration.GetSection("Content").Bind(options));
     builder.Services.AddContentApi();
+    builder.Services.AddMediaModule(builder.Configuration);
     builder.Services.AddHealthChecks()
         .AddCheck<ContentDatabaseHealthCheck>("content", tags: ["ready"]);
 
@@ -38,6 +41,7 @@ try
     app.UseMiddleware<RequestCancellationMiddleware>();
     app.UseContentApiLimits();
     app.MapContentApi();
+    app.MapMediaApi();
     app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false });
     app.MapHealthChecks("/api/health", new HealthCheckOptions { Predicate = _ => false });
     app.MapHealthChecks("/health/ready", new HealthCheckOptions

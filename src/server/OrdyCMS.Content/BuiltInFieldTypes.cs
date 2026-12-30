@@ -24,6 +24,17 @@ internal static class BuiltInFieldTypes
         new("on", "По выбору браузера")
     ];
 
+    internal const int MaxMediaSizeMb = 20;
+    private static readonly FieldChoice[] MediaChoices =
+    [
+        new("image", "Изображения"),
+        new("video", "Видео"),
+        new("audio", "Аудио"),
+        new("document", "Документы")
+    ];
+
+    internal static IReadOnlyList<string> MediaKinds { get; } = MediaChoices.Select(choice => choice.Value).ToArray();
+
     internal static IReadOnlyList<FieldType> All { get; } =
     [
         Text(),
@@ -31,6 +42,7 @@ internal static class BuiltInFieldTypes
         Flag(),
         Date(),
         Options(),
+        Media(),
         Email(),
         RichText(),
         Point(),
@@ -65,6 +77,20 @@ internal static class BuiltInFieldTypes
     }
 
     private static FieldControl Sortable(int order) => new("sortable", "Изменять порядок", Additional, order, "checkbox", When: Many);
+
+    private static FieldType Media()
+    {
+        var controls = (FieldControl[])
+        [
+            .. Common,
+            new("mediaTypes", "Допустимые форматы", Basic, 40, "multiselect", MediaChoices),
+            new("maxSizeMb", "Макс. размер файла, МиБ", Basic, 50, "number", Min: 1, Max: MaxMediaSizeMb),
+            new("many", "Несколько файлов", Additional, 10, "checkbox"),
+            .. ItemBounds(20),
+            Sortable(40)
+        ];
+        return new FieldType("media", "Медиа", controls);
+    }
 
     private static FieldType Text()
     {

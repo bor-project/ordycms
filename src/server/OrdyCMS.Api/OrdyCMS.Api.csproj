@@ -5,6 +5,7 @@
   <ItemGroup>
     <ProjectReference Include="../OrdyCMS.Data/OrdyCMS.Data.csproj" />
     <ProjectReference Include="../OrdyCMS.Content/OrdyCMS.Content.csproj" />
+    <ProjectReference Include="../OrdyCMS.Media/OrdyCMS.Media.csproj" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
