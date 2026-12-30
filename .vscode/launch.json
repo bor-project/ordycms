@@ -23,10 +23,8 @@
       "program": "${workspaceFolder}/src/client/node_modules/vite/bin/vite.js",
       "cwd": "${workspaceFolder}/src/client",
       "args": [
-        "--host",
-        "localhost",
-        "--port",
-        "5173",
+        "--mode",
+        "debug",
         "--strictPort",
         "--clearScreen",
         "false"
@@ -41,22 +39,10 @@
         "${workspaceFolder}/src/client/node_modules/**"
       ],
       "serverReadyAction": {
-        "pattern": "Local:\\s+(https?://\\S+)",
-        "action": "startDebugging",
-        "killOnServerStop": true,
-        "config": {
-          "name": "Client browser",
-          "type": "chrome",
-          "request": "launch",
-          "url": "http://localhost:5173",
-          "webRoot": "${workspaceFolder}/src/client",
-          "sourceMaps": true,
-          "cascadeTerminateToConfigurations": [
-            "Client"
-          ],
-          "userDataDir": "${workspaceFolder}/.local/chrome-debug",
-          "cleanUp": "wholeBrowser"
-        }
+        "pattern": "Debug URL: (https?://\\S+)",
+        "action": "debugWithChrome",
+        "webRoot": "${workspaceFolder}/src/client",
+        "killOnServerStop": true
       },
       "presentation": {
         "order": 2
@@ -91,6 +77,9 @@
         "action": "startDebugging",
         "name": "Client",
         "killOnServerStop": true
+      },
+      "env": {
+        "ORDYCMS_DEBUG_SETTINGS": "${workspaceFolder}/.local/appsettings.Debug.json"
       }
     }
   ]

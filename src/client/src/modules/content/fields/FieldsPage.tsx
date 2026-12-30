@@ -40,8 +40,6 @@ function limits(field: FieldDefinition) {
   if (field.min && field.max) hints.push('от ' + field.min + ' до ' + field.max)
   else if (field.min) hints.push('от ' + field.min)
   else if (field.max) hints.push('до ' + field.max)
-  if (field.kind === 'list') hints.push('типов ' + field.rules?.length)
-  if (field.kind === 'options') hints.push('Вариантов ' + field.pairs?.length)
   if (field.many) hints.push('Несколько значений')
   return hints.join(', ') || 'Нет'
 }
@@ -52,7 +50,7 @@ function Catalog({ catalog, query }: { catalog: FieldSummary[]; query: string })
   const rows = catalog.filter(row => matches([row.latest.name, row.active?.name, row.code].join(' '), query))
   return <section className="fields">
     <div className="field-line">
-      <h1>Поля <small>{rows.length}</small></h1>
+      <h1>Поля</h1>
       <Link to={fieldAddress({ q: query, new: 'choose' })} className="field-button primary">+ Создать поле</Link>
     </div>
     <input type="search" className="field-search" aria-label="Найти поле" placeholder="Название или код API"

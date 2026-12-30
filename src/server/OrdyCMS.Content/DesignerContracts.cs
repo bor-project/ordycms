@@ -9,7 +9,8 @@ public sealed record Designer(
     IReadOnlyList<AreaType> Areas,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WidgetDefinition? Widget = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PageDefinition? Page = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SiteDefinition? Site = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SiteDefinition? Site = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Blueprint? Blueprint = null);
 
 internal interface ISchemaPlacement
 {

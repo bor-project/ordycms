@@ -49,7 +49,7 @@ export default function SiteTypesPage() {
   </section>
   const types = catalog.data
   if (!types) return <p role="status">Загрузка типов сайтов…</p>
-  if (!editing) return <TypeCatalog kind="site" rows={types} count={item => item.nodes.length} />
+  if (!editing) return <TypeCatalog kind="site" rows={types} />
   if (id && !row && !catalog.isFetching) return <section className="fields">
     <Link to="/site-types" className="field-link">‹ Типы сайтов</Link>
     <p role="alert">Тип сайта не найден. Выберите другой тип из каталога.</p>

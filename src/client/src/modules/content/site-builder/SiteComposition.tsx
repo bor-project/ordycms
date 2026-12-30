@@ -61,7 +61,7 @@ export function SiteComposition({ draft, pages, creating, focus, back, change }:
     </div>
     <div className="widget-composition site-composition">
       <section className="widget-members">
-        <h2>Дерево сайта <small>{nodes.length}</small></h2>
+        <h2>Дерево сайта</h2>
         {current ? <>
           <SiteTree nodes={nodes} selected={current.code} select={setPicked} />
           <NodeSettings key={current.code} nodes={nodes} node={current}
@@ -77,8 +77,8 @@ export function SiteComposition({ draft, pages, creating, focus, back, change }:
           <h2>Каталог страниц</h2>
           <Link className="field-link" to={typeAddress('page', { new: '1', back: returnTo })}>+ Создать страницу</Link>
         </div>
-        {target && <label>Добавить в
-          <select aria-label="Добавить в" value={target.code} onChange={event => setParent(event.target.value)}>
+        {target && <label>Родитель новой страницы
+          <select aria-label="Родитель новой страницы" value={target.code} onChange={event => setParent(event.target.value)}>
             {candidates.map(({ node, path }) => <option key={node.code} value={node.code}>{node.label} ({path})</option>)}
           </select>
         </label>}

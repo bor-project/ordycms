@@ -341,6 +341,118 @@ SELECT pg_temp.expect_failure('layouts reject direct values of other items', $ca
     VALUES (pg_temp.test_id('recursive_revision'), pg_temp.test_id('layout_root'))
 $case$);
 
+INSERT INTO content.model_definition(id, code) OVERRIDING SYSTEM VALUE VALUES
+    (pg_temp.test_id('widget_definition'), 'ordy_widget_poll'),
+    (pg_temp.test_id('placement_definition'), 'ordy_page_widget_' || pg_temp.test_id('widget_model'));
+INSERT INTO content.model_version(id, model_definition_id) OVERRIDING SYSTEM VALUE VALUES
+    (pg_temp.test_id('widget_model'), pg_temp.test_id('widget_definition')),
+    (pg_temp.test_id('placement_model'), pg_temp.test_id('placement_definition'));
+INSERT INTO content.design_node(id, digest, kind, height, child_count) OVERRIDING SYSTEM VALUE VALUES
+    (pg_temp.test_id('widget_design'), sha256('widget-design'), 'object', 2, 1),
+    (pg_temp.test_id('placement_design'), sha256('page-design'), 'object', 2, 1);
+INSERT INTO content.design_edge(parent_id, position, member_name, child_id) VALUES
+    (pg_temp.test_id('widget_design'), 0, 'widget', pg_temp.test_id('form_root')),
+    (pg_temp.test_id('placement_design'), 0, 'page', pg_temp.test_id('form_root'));
+INSERT INTO content.model_design(model_version_id, root_node_id) VALUES
+    (pg_temp.test_id('widget_model'), pg_temp.test_id('widget_design')),
+    (pg_temp.test_id('placement_model'), pg_temp.test_id('placement_design'));
+
+INSERT INTO content.type_definition(id, model_version_id, code, value_kind_code) OVERRIDING SYSTEM VALUE VALUES
+    (pg_temp.test_id('poll_type'), pg_temp.test_id('widget_model'), 'poll', 'object'),
+    (pg_temp.test_id('poll_text'), pg_temp.test_id('widget_model'), 'question', 'text'),
+    (pg_temp.test_id('placement_type'), pg_temp.test_id('placement_model'), 'widget_' || pg_temp.test_id('widget_model'), 'object'),
+    (pg_temp.test_id('slot_type'), pg_temp.test_id('placement_model'), 'widget_' || pg_temp.test_id('widget_model') || '_', 'object'),
+    (pg_temp.test_id('slot_text'), pg_temp.test_id('placement_model'), 'question', 'text');
+INSERT INTO content.model_type(model_version_id, type_definition_id)
+SELECT model_version_id, id FROM content.type_definition WHERE model_version_id IN (pg_temp.test_id('widget_model'), pg_temp.test_id('placement_model'));
+INSERT INTO content.property_definition(id, owner_type_id, code, value_type_id, is_required) OVERRIDING SYSTEM VALUE VALUES
+    (pg_temp.test_id('poll_question'), pg_temp.test_id('poll_type'), 'question', pg_temp.test_id('poll_text'), true),
+    (pg_temp.test_id('slot_question'), pg_temp.test_id('slot_type'), 'question', pg_temp.test_id('slot_text'), true),
+    (pg_temp.test_id('poll_slot'), pg_temp.test_id('placement_type'), 'poll', pg_temp.test_id('slot_type'), true);
+INSERT INTO content.content_item(id) OVERRIDING SYSTEM VALUE VALUES
+    (pg_temp.test_id('widget_item')), (pg_temp.test_id('placement_item'));
+INSERT INTO content.content_revision(id, content_item_id, model_version_id, type_definition_id) OVERRIDING SYSTEM VALUE VALUES
+    (pg_temp.test_id('widget_rev'), pg_temp.test_id('widget_item'), pg_temp.test_id('widget_model'), pg_temp.test_id('poll_type')),
+    (pg_temp.test_id('placement_rev'), pg_temp.test_id('placement_item'), pg_temp.test_id('placement_model'), pg_temp.test_id('placement_type'));
+INSERT INTO content.data_value(id, content_revision_id, type_definition_id, literal_value_id) OVERRIDING SYSTEM VALUE VALUES
+    (pg_temp.test_id('widget_value'), pg_temp.test_id('widget_rev'), pg_temp.test_id('poll_type'), NULL),
+    (pg_temp.test_id('poll_value'), pg_temp.test_id('widget_rev'), pg_temp.test_id('poll_text'), pg_temp.test_id('hello')),
+    (pg_temp.test_id('placement_value'), pg_temp.test_id('placement_rev'), pg_temp.test_id('placement_type'), NULL),
+    (pg_temp.test_id('slot_value'), pg_temp.test_id('placement_rev'), pg_temp.test_id('slot_type'), NULL);
+INSERT INTO content.content_root(content_revision_id, root_value_id) VALUES
+    (pg_temp.test_id('widget_rev'), pg_temp.test_id('widget_value')),
+    (pg_temp.test_id('placement_rev'), pg_temp.test_id('placement_value'));
+INSERT INTO content.object_member(object_value_id, property_definition_id, member_value_id) VALUES
+    (pg_temp.test_id('widget_value'), pg_temp.test_id('poll_question'), pg_temp.test_id('poll_value')),
+    (pg_temp.test_id('placement_value'), pg_temp.test_id('poll_slot'), pg_temp.test_id('slot_value'));
+INSERT INTO content.static_instance(content_revision_id) VALUES
+    (pg_temp.test_id('widget_rev')), (pg_temp.test_id('placement_rev')), (pg_temp.test_id('scalar_revision'));
+INSERT INTO content.content_activation(content_item_id, content_revision_id)
+VALUES (pg_temp.test_id('widget_item'), pg_temp.test_id('widget_rev'));
+INSERT INTO content.instance_reference(data_value_id, target_content_item_id)
+VALUES (pg_temp.test_id('slot_value'), pg_temp.test_id('widget_item'));
+SET CONSTRAINTS ALL IMMEDIATE;
+SET CONSTRAINTS ALL DEFERRED;
+
+INSERT INTO content.content_activation(content_item_id, content_revision_id)
+VALUES (pg_temp.test_id('placement_item'), pg_temp.test_id('placement_rev'));
+INSERT INTO content.model_definition(id, code) OVERRIDING SYSTEM VALUE VALUES (pg_temp.test_id('site_definition'), 'ordy_site_news');
+INSERT INTO content.model_version(id, model_definition_id) OVERRIDING SYSTEM VALUE VALUES (pg_temp.test_id('site_model'), pg_temp.test_id('site_definition'));
+INSERT INTO content.design_node(id, digest, kind, height, child_count) OVERRIDING SYSTEM VALUE VALUES
+    (pg_temp.test_id('site_design'), sha256('site-design'), 'object', 2, 1);
+INSERT INTO content.design_edge(parent_id, position, member_name, child_id) VALUES
+    (pg_temp.test_id('site_design'), 0, 'site', pg_temp.test_id('form_root'));
+INSERT INTO content.model_design(model_version_id, root_node_id) VALUES (pg_temp.test_id('site_model'), pg_temp.test_id('site_design'));
+INSERT INTO content.type_definition(id, model_version_id, code, value_kind_code) OVERRIDING SYSTEM VALUE VALUES
+    (pg_temp.test_id('site_type'), pg_temp.test_id('site_model'), 'news', 'object'),
+    (pg_temp.test_id('site_page_type'), pg_temp.test_id('site_model'), 'page_' || pg_temp.test_id('placement_model'), 'object');
+INSERT INTO content.model_type(model_version_id, type_definition_id)
+SELECT model_version_id, id FROM content.type_definition WHERE model_version_id = pg_temp.test_id('site_model');
+INSERT INTO content.property_definition(id, owner_type_id, code, value_type_id, is_required) OVERRIDING SYSTEM VALUE VALUES
+    (pg_temp.test_id('site_home'), pg_temp.test_id('site_type'), 'home', pg_temp.test_id('site_page_type'), true);
+INSERT INTO content.content_item(id) OVERRIDING SYSTEM VALUE VALUES (pg_temp.test_id('site_item'));
+INSERT INTO content.content_revision(id, content_item_id, model_version_id, type_definition_id) OVERRIDING SYSTEM VALUE VALUES
+    (pg_temp.test_id('site_revision'), pg_temp.test_id('site_item'), pg_temp.test_id('site_model'), pg_temp.test_id('site_type'));
+INSERT INTO content.data_value(id, content_revision_id, type_definition_id) OVERRIDING SYSTEM VALUE VALUES
+    (pg_temp.test_id('site_value'), pg_temp.test_id('site_revision'), pg_temp.test_id('site_type')),
+    (pg_temp.test_id('home_value'), pg_temp.test_id('site_revision'), pg_temp.test_id('site_page_type'));
+INSERT INTO content.content_root(content_revision_id, root_value_id) VALUES (pg_temp.test_id('site_revision'), pg_temp.test_id('site_value'));
+INSERT INTO content.object_member(object_value_id, property_definition_id, member_value_id) VALUES
+    (pg_temp.test_id('site_value'), pg_temp.test_id('site_home'), pg_temp.test_id('home_value'));
+INSERT INTO content.instance_reference(data_value_id, target_content_item_id)
+VALUES (pg_temp.test_id('home_value'), pg_temp.test_id('placement_item'));
+INSERT INTO content.static_instance(content_revision_id) VALUES (pg_temp.test_id('site_revision'));
+INSERT INTO content.content_removal(content_item_id) VALUES (pg_temp.test_id('site_item'));
+SET CONSTRAINTS ALL IMMEDIATE;
+SET CONSTRAINTS ALL DEFERRED;
+
+SELECT pg_temp.expect_failure('only one static marker per revision', $case$
+    INSERT INTO content.static_instance(content_revision_id) VALUES (pg_temp.test_id('site_revision'))
+$case$, '23505');
+SELECT pg_temp.expect_failure('only one removal per item', $case$
+    INSERT INTO content.content_removal(content_item_id) VALUES (pg_temp.test_id('site_item'))
+$case$, '23505');
+SELECT pg_temp.expect_failure('removed items cannot be reference targets', $case$
+    INSERT INTO content.content_removal(content_item_id) VALUES (pg_temp.test_id('placement_item'));
+    INSERT INTO content.instance_reference(data_value_id, target_content_item_id)
+    VALUES (pg_temp.test_id('home_value'), pg_temp.test_id('placement_item'))
+$case$);
+SELECT pg_temp.expect_failure('widget reference rejects mismatched root projection', $case$
+    INSERT INTO content.instance_reference(data_value_id, target_content_item_id)
+    VALUES (pg_temp.test_id('placement_value'), pg_temp.test_id('widget_item'))
+$case$);
+SELECT pg_temp.expect_failure('widget reference rejects unpublished targets', $case$
+    INSERT INTO content.content_activation(content_item_id, content_revision_id) VALUES (pg_temp.test_id('widget_item'), NULL);
+    INSERT INTO content.instance_reference(data_value_id, target_content_item_id)
+    VALUES (pg_temp.test_id('slot_value'), pg_temp.test_id('widget_item'))
+$case$);
+SELECT pg_temp.expect_failure('widget reference rejects local values', $case$
+    INSERT INTO content.data_value(id, content_revision_id, type_definition_id, literal_value_id) OVERRIDING SYSTEM VALUE VALUES
+        (pg_temp.test_id('local_value'), pg_temp.test_id('placement_rev'), pg_temp.test_id('slot_text'), pg_temp.test_id('world'));
+    INSERT INTO content.object_member(object_value_id, property_definition_id, member_value_id)
+    VALUES (pg_temp.test_id('slot_value'), pg_temp.test_id('slot_question'), pg_temp.test_id('local_value'))
+$case$);
+
 INSERT INTO content.model_activation(model_definition_id, model_version_id)
 VALUES (pg_temp.test_id('model_definition'), pg_temp.test_id('model'));
 INSERT INTO content.content_activation(content_item_id, content_revision_id)

@@ -136,17 +136,14 @@ export function LayoutEditor({
     const invalid = moving && canMove(index, moving, entry)
     const placement = (position: number, before = false) => <button type="button" className={before ? 'layout-insert' : 'layout-add'}
       aria-label={before ? `Вставить перед блоком ${position + 1} · ${label}` : `Добавить блок · ${label}`}
-      disabled={locked || (!moving && !entries.length)} title={entries.length ? 'Добавить блок' : 'Нет доступных блоков'}
+      disabled={locked || (!moving && !entries.length)} title={entries.length ? undefined : 'Нет доступных блоков'}
       onClick={() => setModal({ kind: 'add', area: entry, position })} {...dragTarget(entry, position)}>
-      {before ? '+' : '+ Добавить блок'}
+      {before ? '+' : 'Добавить'}
     </button>
     return <section className="layout-area" aria-label={label} tabIndex={-1} data-slot={id} data-invalid={!!invalid}
       {...dragTarget(entry, area.blocks.length)}>
       <header>
-        <h4>{label}</h4>
-        {!shared && <span className="layout-count" title={`${definition.mode === 'grid' ? 'Сетка · ' + definition.columns : 'Список'} · от ${definition.min} до ${definition.max} блоков`}>
-          {area.blocks.length} / {definition.max}
-        </span>}
+        <h4 title={shared ? undefined : `${definition.mode === 'grid' ? 'Сетка · ' + definition.columns : 'Список'} · от ${definition.min} до ${definition.max} блоков`}>{label}</h4>
         {!preview && !(layout.sharedType && !entry.ancestors.length) &&
           <button type="button" className="layout-link" disabled={locked} aria-label={`Источник · ${label}`}
             onClick={() => setModal({ kind: 'shared', area: entry })}>{shared ? 'Сменить источник' : 'Общая область'}</button>}
@@ -201,8 +198,8 @@ export function LayoutEditor({
     onClick={() => setModal({ kind: 'preview' })}>Предпросмотр</button>
   const renderArea = (field: FormField) => canvas(index.areas.get(':' + field.code)!)
   return <div className="layout-workbench" data-panel={!!active} ref={container}>
-    <nav className="layout-tree" aria-label="Структура материала">
-      <h3>Структура материала</h3>
+    <nav className="layout-tree" aria-label="Структура объекта">
+      <h3>Структура объекта</h3>
       <ul>{layout.areas.map(area => tree(index.areas.get(':' + area.code)!))}</ul>
     </nav>
     <div className="layout-body">
@@ -237,7 +234,7 @@ export function LayoutEditor({
         setError('')
         focusBlock(selection.id)
       }} />}
-    {modal?.kind === 'add' && <Dialog title={`Добавить блок · ${modal.area.label}`} close={close}>
+    {modal?.kind === 'add' && <Dialog title="Добавить" close={close}>
       <BlockChooser entries={designer.blocks.filter(block => !canInsert(index, modal.area, block))}
         onChoose={block => action(() => insert(createBlock(schema, block, modal.area.definition), modal.area, modal.position))} />
     </Dialog>}

@@ -11,5 +11,9 @@ public partial class ContentItem
 
     public virtual ICollection<ContentActivation> ContentActivations { get; set; } = new List<ContentActivation>();
 
+    public virtual ContentRemoval? ContentRemoval { get; set; }
+
     public virtual ICollection<ContentRevision> ContentRevisions { get; set; } = new List<ContentRevision>();
+
+    public virtual ICollection<InstanceReference> InstanceReferences { get; set; } = new List<InstanceReference>();
 }

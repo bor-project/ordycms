@@ -9,9 +9,9 @@ internal static class StaticFieldItems
 {
     private static IQueryable<ContentRevision> ActiveItems(ContentDbContext database) =>
         database.ContentRevisions.AsNoTracking()
-            .Where(item => item.Id == item.ContentItem.ContentActivations.OrderByDescending(entry => entry.Sequence)
+            .Where(item => item.ContentItem.ContentRemoval == null && item.Id == item.ContentItem.ContentActivations.OrderByDescending(entry => entry.Sequence)
                 .Select(entry => entry.ContentRevisionId).FirstOrDefault())
-            .Where(item => item.RevisionLayout!.SharedType != null || item.ContentRoot!.RootValue.ObjectMemberObjectValues
+            .Where(item => item.StaticInstance != null || item.RevisionLayout!.SharedType != null || item.ContentRoot!.RootValue.ObjectMemberObjectValues
                 .Any(member => member.PropertyDefinition.Code == "is_static"
                     && member.MemberValue.LiteralValue!.LiteralBoolean!.Value));
 

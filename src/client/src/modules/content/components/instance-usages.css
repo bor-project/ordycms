@@ -1,0 +1,41 @@
+.instance-property {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.instance-property input {
+  width: 17px;
+  height: 17px;
+  accent-color: #346955;
+}
+.instance-usages { color: #346955; font-size: 14px; }
+.instance-usages summary { cursor: pointer; padding: 8px 0; font-weight: 600; }
+.instance-usages a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 6px;
+  border-bottom: 1px solid #e2e8e3;
+  overflow-wrap: anywhere;
+}
+.instance-usages a:hover { background: #f3f6f3; }
+.instance-usages span { color: #52665a; }
+.instance-usages svg { width: 16px; height: 16px; }
+
+.instance-list .instance-usages { padding: 0 10px 6px; font-size: 13px; }
+.instance-usages p { font-size: 13px; margin-block: 4px; color: #64746b; }
+.instance-usages a > span { display: grid; gap: 2px; }
+.instance-usages strong { color: #284635; }
+.instance-usages small { font-size: 12px; }
+.content-confirm-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; }
+.content-confirm-actions > button { width: 100%; height: auto; min-height: 40px; white-space: normal; }
+@media (max-width: 560px) {
+  .content-confirm-actions { grid-template-columns: minmax(0, 1fr); }
+}
+.instance-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 26px; }
+.instance-actions .instance-usages { flex: 1 1 220px; min-width: 0; }
+.instance-actions .instance-usages[open] { flex-basis: 100%; }

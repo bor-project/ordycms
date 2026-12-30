@@ -1,4 +1,3 @@
-.widget-mobile { display: none; }
 .widget-composition {
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(275px, 1fr);
@@ -69,7 +68,6 @@
   .widget-empty { min-height: 115px; }
 }
 @media (max-width: 710px) {
-  .widget-mobile { display: inline; }
   .widget-order li { gap: 7px; padding-inline: 5px; }
   .widget-tools .field-icon { width: 30px; }
   .widget-meta { gap: 2px 8px; }

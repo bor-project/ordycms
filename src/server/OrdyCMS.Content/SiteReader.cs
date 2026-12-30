@@ -62,7 +62,7 @@ internal sealed class SiteReader : ISiteReader
             throw new ContentRequestException(ContentError.NotFound, "Тип сайта не найден.");
         }
         var query = database.ContentItems.AsNoTracking()
-            .Where(item => item.ContentRevisions.OrderByDescending(row => row.Version)
+            .Where(item => item.ContentRemoval == null && item.ContentRevisions.OrderByDescending(row => row.Version)
                 .Select(row => row.ModelVersion.ModelDefinitionId).FirstOrDefault() == modelId)
             .OrderByDescending(item => item.Id);
         var rows = await ContentReader.ItemRows(query).ToArrayAsync(token).ConfigureAwait(false);
@@ -78,7 +78,8 @@ internal sealed class SiteReader : ISiteReader
 
     internal static IQueryable<DomainRow> Domains(ContentDbContext database)
     {
-        var siteModels = Models(database).Select(model => model.Id);
+        var siteModels = Models(database).Select(model => model.Id)
+            .Union(database.ModelDefinitions.Where(model => model.Code.StartsWith("ordy_type_site_")).Select(model => model.Id));
         return database.ContentRoots.AsNoTracking()
             .Where(root => siteModels.Contains(root.ContentRevision.ModelVersion.ModelDefinitionId))
             .Select(root => new DomainRow

@@ -18,7 +18,8 @@ export interface WidgetDefinition {
   conditions: WidgetCondition[]
 }
 
-export interface WidgetDraft extends WidgetDefinition {
+export interface WidgetDraft {
+  code: string
   name: string
   members: WidgetMember[]
 }

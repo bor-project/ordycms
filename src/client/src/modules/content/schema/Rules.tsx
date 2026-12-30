@@ -26,11 +26,11 @@ export function Enumeration({ type, catalog, issues, changeType, disabled: locke
   <div className="schema-section-heading">
     <label className="schema-checkbox"><input type="checkbox" checked={type.enumeration !== null} disabled={locked}
       onChange={event => changeType({ ...type, enumeration: event.currentTarget.checked ? [defaultScalar(type.kind as ScalarKind)] : null })} />Перечисление</label>
-    {type.enumeration !== null && <button type="button" className="schema-button" disabled={locked || type.enumeration.length >= catalog.limits.maxEnumerationItems}
+    {type.enumeration !== null && <button type="button" className="schema-button" aria-label="Добавить значение" disabled={locked || type.enumeration.length >= catalog.limits.maxEnumerationItems}
       data-schema-focus={`add-enum:${type.key}`} onClick={() => {
         changeType({ ...type, enumeration: [...type.enumeration!, defaultScalar(type.kind as ScalarKind)] })
         focus(`enum:${type.key}:${type.enumeration!.length}`)
-      }}>Добавить значение</button>}
+      }}>Добавить</button>}
   </div>
   <Errors issues={issues.filter(issue => issue.path === `${typePath}/enumeration`)} />
   {type.enumeration?.map((literal, index) => <div className="schema-enum-item" key={index} data-schema-focus={`enum:${type.key}:${index}`}>
@@ -55,15 +55,15 @@ export function Rules({ value, kind, path, catalog, disabled, issues, onChange, 
   const available = catalog.constraints.filter(rule => kind && rule.applicableKinds.includes(kind))
   const unused = available.filter(rule => !value.some(item => item.code === rule.code))
   return <section className="schema-rules" aria-label="Ограничения">
-    <div className="schema-section-heading"><h4>Ограничения <span>{value.length}</span></h4>
-      <button type="button" className="schema-button" disabled={disabled || !unused.length} data-schema-focus={`add-rule:${path}`}
+    <div className="schema-section-heading"><h4>Ограничения</h4>
+      <button type="button" className="schema-button" aria-label="Добавить ограничение" disabled={disabled || !unused.length} data-schema-focus={`add-rule:${path}`}
         onClick={() => {
           const definition = unused[0]
           const rule = newRule(definition.code, definition.argumentKind)
           if (rule.code === 'multiple_of') rule.value = '1'
           onChange([...value, rule])
           onFocus(`rule:${rule.key}`)
-        }}>Добавить ограничение</button>
+        }}>Добавить</button>
     </div>
     <Errors issues={issues.filter(issue => issue.path === path)} />
     {value.map((rule, index) => {

@@ -115,7 +115,7 @@ internal sealed class LayoutBuilder
                 var value = await _values.BuildAsync(input.Content, type, 0, token).ConfigureAwait(false);
                 _content.Add(input.OccurrenceId, value);
             }
-            else if (input.Content is not { Properties.Count: 0, Items: null, ReuseValueId: null }
+            else if (input.Content is not { Properties.Count: 0, Items: null, ReuseValueId: null, InstancePublicId: null }
                 || input.Content.Value.ValueKind != System.Text.Json.JsonValueKind.Undefined)
             {
                 throw Invalid("При ссылке на другое вхождение оставьте содержимое блока пустым.");
@@ -144,6 +144,7 @@ internal sealed class LayoutBuilder
 
     private async Task SaveValuesAsync(Designer? designer, CancellationToken token)
     {
+        await _values.Bindings.PrepareAsync(_database, _revision, designer, token).ConfigureAwait(false);
         await _database.SaveChangesAsync(token).ConfigureAwait(false);
         if (designer is not null)
         {

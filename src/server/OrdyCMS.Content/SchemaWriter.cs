@@ -8,26 +8,33 @@ using OrdyCMS.Data.Entity;
 
 namespace OrdyCMS.Content;
 
-internal sealed class SchemaWriter : ISchemaWriter, IPageWriter, ISiteWriter
+internal sealed class SchemaWriter : ISchemaWriter, IPageWriter, ISiteWriter, IBlueprintWriter
 {
     private readonly IDbContextFactory<ContentDbContext> _factory;
     private readonly ContentOptions _options;
+    private readonly BlueprintCompiler _blueprints;
 
     /// <summary>
     /// ctor
     /// </summary>
     public SchemaWriter(
         IDbContextFactory<ContentDbContext> factory,
-        IOptions<ContentOptions> options)
+        IOptions<ContentOptions> options,
+        FieldTypeRegistry registry)
     {
         _factory = factory;
         _options = options.Value;
+        _blueprints = new BlueprintCompiler(registry, _options);
     }
 
     public async Task<ModelSchemaDto> CreateAsync(CreateSchemaRequest request, CancellationToken cancellationToken)
     {
         Require(request is not null, "A schema request is required.");
         SchemaDefinitionDraft.ValidateCode(request.Code, "Model code");
+        if (request.Designer?.Blueprint is not null || request.Code.StartsWith(BlueprintCompiler.Prefix, StringComparison.Ordinal))
+        {
+            throw new ContentRequestException(ContentError.InvalidRequest, "Создавайте типы через конструктор.");
+        }
         if (request.Code.StartsWith(FieldStore.Prefix, StringComparison.Ordinal))
         {
             throw new ContentRequestException(ContentError.InvalidRequest, "Начало кода ordy_field_ зарезервировано для полей.");
@@ -60,6 +67,10 @@ internal sealed class SchemaWriter : ISchemaWriter, IPageWriter, ISiteWriter
         var (version, basis) = await LoadBasisAsync(database, publicId, request.BaseVersion, request.ExpectedLatestVersion, cancellationToken)
             .ConfigureAwait(false);
         var original = basis.Designer;
+        if (original?.Blueprint is not null || request.Designer?.Blueprint is not null)
+        {
+            throw new ContentRequestException(ContentError.InvalidRequest, "Редактируйте типы через конструктор.");
+        }
         if (original?.Page is not null || request.Designer?.Page is not null)
         {
             throw new ContentRequestException(ContentError.InvalidRequest, "Редактируйте страницы в конструкторе страниц.");
@@ -122,6 +133,31 @@ internal sealed class SchemaWriter : ISchemaWriter, IPageWriter, ISiteWriter
         var original = basis.Designer?.Site;
         Require(original is not null, "Выберите тип сайта.");
         var schema = await SiteSchema.CompileAsync(database, request.Site, original, _options, token).ConfigureAwait(false);
+        return await StoreAsync(database, version, basis, schema.Types, schema.Designer, token).ConfigureAwait(false);
+    }
+
+    public async Task<ModelSchemaDto> CreateBlueprintAsync(Blueprint blueprint, CancellationToken token)
+    {
+        await using var database = await _factory.CreateDbContextAsync(token).ConfigureAwait(false);
+        await using var transaction = await database.Database.BeginTransactionAsync(token).ConfigureAwait(false);
+        var request = await _blueprints.CompileAsync(database, blueprint, null, token).ConfigureAwait(false);
+        var version = FirstVersion(request.Code);
+        return await StoreAsync(database, version, null, request.Types, request.Designer, token).ConfigureAwait(false);
+    }
+
+    public async Task<ModelSchemaDto> ReviseBlueprintAsync(
+        Guid publicId,
+        CreateBlueprintVersionRequest request,
+        CancellationToken token)
+    {
+        Require(request?.Blueprint is not null, "Укажите версию типа.");
+        await using var database = await _factory.CreateDbContextAsync(token).ConfigureAwait(false);
+        await using var transaction = await database.Database.BeginTransactionAsync(token).ConfigureAwait(false);
+        var (version, basis) = await LoadBasisAsync(database, publicId, request.BaseVersion, request.ExpectedLatestVersion, token)
+            .ConfigureAwait(false);
+        var original = basis.Designer?.Blueprint;
+        Require(original is not null, "Выберите тип из конструктора.");
+        var schema = await _blueprints.CompileAsync(database, request.Blueprint, original, token).ConfigureAwait(false);
         return await StoreAsync(database, version, basis, schema.Types, schema.Designer, token).ConfigureAwait(false);
     }
 

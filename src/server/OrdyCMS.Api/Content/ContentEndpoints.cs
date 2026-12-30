@@ -59,8 +59,16 @@ public static class ContentEndpoints
         group.MapPost("/models/{publicId:guid}/activations", async (Guid publicId, ActivationRequest request, IContentWriter writer, CancellationToken cancellationToken) =>
             Results.Ok(await writer.ActivateModelAsync(publicId, request, cancellationToken).ConfigureAwait(false)));
 
-        group.MapGet("/items", async (IContentReader reader, CancellationToken cancellationToken, string? after = null, int limit = 50) =>
-            Results.Ok(await reader.ListItemsAsync(after, limit, cancellationToken).ConfigureAwait(false)));
+        group.MapGet("/items", async (
+            IContentReader reader,
+            CancellationToken cancellationToken,
+            string? after = null,
+            int limit = 50,
+            bool sitesOnly = false) =>
+        {
+            var items = await reader.ListItemsAsync(after, limit, cancellationToken, sitesOnly).ConfigureAwait(false);
+            return Results.Ok(items);
+        });
         group.MapGet("/items/{publicId:guid}", async (Guid publicId, IContentReader reader, CancellationToken cancellationToken) =>
             Results.Ok(await reader.GetItemAsync(publicId, cancellationToken).ConfigureAwait(false)));
         group.MapPost("/items", async (CreateContentRequest request, IContentWriter writer, CancellationToken cancellationToken) =>
@@ -81,6 +89,15 @@ public static class ContentEndpoints
             Results.Ok(await reader.GetValuesAsync(publicId, ids.Split(',', StringSplitOptions.TrimEntries), cancellationToken).ConfigureAwait(false)));
         group.MapPost("/items/{publicId:guid}/activations", async (Guid publicId, ActivationRequest request, IContentWriter writer, CancellationToken cancellationToken) =>
             Results.Ok(await writer.ActivateContentAsync(publicId, request, cancellationToken).ConfigureAwait(false)));
+        group.MapPost("/items/{publicId:guid}/removals", async (
+            Guid publicId,
+            RemoveContentRequest request,
+            IContentRemovalWriter writer,
+            CancellationToken token) =>
+        {
+            await writer.RemoveAsync(publicId, request, token).ConfigureAwait(false);
+            return Results.NoContent();
+        });
         group.MapSchemaAuthoringApi();
         return group;
     }

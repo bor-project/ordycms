@@ -3,6 +3,7 @@ import test from 'node:test'
 import type { ArrayDraft, ModelSchemaDto, ObjectDraft, PropertySchemaDto, ScalarDraft, TypeSchemaDto } from '../src/modules/content/contracts.ts'
 import { createDraft, getReplacements, toValueInput, validateDraft, withDraftChanges } from '../src/modules/content/draft.ts'
 import type { FieldDefinition } from '../src/modules/content/fields/contracts.ts'
+import { newBlueprint } from '../src/modules/content/builder/model.ts'
 import { widgetFieldStates } from '../src/modules/content/widgets/runtime.ts'
 
 function property(code: string, type: string, field: Partial<FieldDefinition>): PropertySchemaDto {
@@ -79,4 +80,29 @@ test('unrelated schemas and nested types retain their own required flags', () =>
   assert.deepEqual(validateDraft(draft, legacy), [])
   const required = { ...root, properties: root.properties.map(p => ({ ...p, isRequired: p.code === 'consent' })) }
   assert.deepEqual(validateDraft(draft, { ...legacy, types: [required, ...legacy.types.slice(1)] }).map(issue => issue.path), ['/consent'])
+})
+
+test('card sends the URL with either flag and updates the flag independently', () => {
+  const button = { ...property('show_button', 'flag', { kind: 'flag', required: true }), isRequired: true }
+  const link = { ...property('url', 'text', { required: true }), isRequired: true }
+  const card = { ...type('card', 'object'), properties: [button, link] }
+  const blueprint = { ...newBlueprint('widget'), code: 'card', name: 'Card', fields: [button.field!, link.field!] }
+  const model: ModelSchemaDto = {
+    ...schema, types: [card, type('flag', 'boolean'), type('text', 'text')],
+    designer: { types: [], editors: [], blocks: [], areas: [], blueprint },
+  }
+  const address = 'https://example.org/card'
+  const url = text(address)
+  const state = (on: boolean): ObjectDraft => ({
+    kind: 'object', typeId: card.id, properties: { show_button: flag(on), url },
+  })
+  for (const on of [false, true]) {
+    const draft = state(on)
+    assert.equal(widgetFieldStates(model, card, draft), undefined)
+    assert.deepEqual(validateDraft(draft, model), [])
+    assert.deepEqual(toValueInput(draft).properties, { show_button: { value: on }, url: { value: address } })
+  }
+  assert.deepEqual(getReplacements(state(false), state(true)), [{ path: '/show_button', value: { value: true } }])
+  const missing = { ...state(false), properties: { show_button: flag(false) } }
+  assert.deepEqual(validateDraft(missing, model).map(issue => issue.path), ['/url'])
 })

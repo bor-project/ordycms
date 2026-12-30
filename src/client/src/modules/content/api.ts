@@ -4,15 +4,15 @@ import { httpClient } from '../../api/http-client.ts'
 import type {
   ActivationDto, ActivationRequest, ContentItemDto, ContentPageDto, ContentRevisionDto,
   ContentValueDto, CreateContentRequest, CreateRevisionRequest, ModelSchemaDto,
-  ModelSummaryDto, ModelVersionDto,
+  ModelSummaryDto, ModelVersionDto, StaticInstanceDto,
 } from './contracts.ts'
 
 const pageSize = 50
 const batchSize = 50
 const maxGraphNodes = 5_000
 
-export async function listContentItems(after?: string, signal?: AbortSignal) {
-  return (await httpClient.get<ContentPageDto<ContentItemDto>>('/content/items', { params: { after, limit: pageSize }, signal })).data
+export async function listContentItems(after?: string, signal?: AbortSignal, sitesOnly = false) {
+  return (await httpClient.get<ContentPageDto<ContentItemDto>>('/content/items', { params: { after, limit: pageSize, sitesOnly }, signal })).data
 }
 
 export async function getContentItem(publicId: string, signal?: AbortSignal) {
@@ -39,6 +39,12 @@ export async function getContentRevision(publicId: string, version: string, sign
   return (await httpClient.get<ContentRevisionDto>(`/content/items/${encodeURIComponent(publicId)}/revisions/${encodeURIComponent(version)}`, { signal })).data
 }
 
+export async function listStaticInstances(publicId: string, version: string, code: string | undefined, signal?: AbortSignal, includeDrafts = false) {
+  return (await httpClient.get<StaticInstanceDto[]>(`/content/models/${encodeURIComponent(publicId)}/static`, {
+    params: { version, code, includeDrafts }, signal,
+  })).data
+}
+
 export async function listSharedAreas(modelVersionId: string, signal?: AbortSignal) {
   return (await httpClient.get<SharedAreaDto[]>(`/content/model-versions/${encodeURIComponent(modelVersionId)}/shared-areas`, { signal })).data
 }
@@ -54,7 +60,7 @@ export async function loadContentGraph(publicId: string, rootValueId: string, si
       areas.push(...block.areas)
     }
   }
-  if (pending.size > maxGraphNodes) throw new Error('В материале слишком много блоков. Откройте более раннюю версию.')
+  if (pending.size > maxGraphNodes) throw new Error('В объекте слишком много блоков. Откройте более раннюю версию.')
   const discovered = new Set(pending)
   while (pending.size > 0) {
     signal?.throwIfAborted()
@@ -72,7 +78,7 @@ export async function loadContentGraph(publicId: string, rootValueId: string, si
       for (const child of [...node.properties.map(member => member.valueId), ...node.items.map(item => item.valueId)]) {
         if (discovered.has(child)) continue
         discovered.add(child)
-        if (discovered.size > maxGraphNodes) throw new Error('Материал превышает допустимый размер редактора.')
+        if (discovered.size > maxGraphNodes) throw new Error('Объект превышает допустимый размер редактора.')
         pending.add(child)
       }
     }
@@ -104,14 +110,14 @@ export function contentErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
     if (error.response?.status === 409) {
       const title = error.response.data?.title
-      if (typeof title === 'string' && /домен/i.test(title)) return title
+      if (typeof title === 'string' && /домен|виджет|экземпляр|страниц/i.test(title)) return title
       return 'Версии изменились на сервере. Проверьте последнюю версию и повторите действие.'
     }
     if (error.response?.status === 400) {
       const title = error.response.data?.title
       return typeof title === 'string' && /^[А-ЯЁ]/.test(title) ? title : 'Данные не соответствуют схеме. Проверьте значения полей и размещение блоков.'
     }
-    if (error.response?.status === 404) return 'Материал или версия не найдены.'
+    if (error.response?.status === 404) return 'Объект или версия не найдены.'
     if (error.response?.status === 413) return 'Превышен допустимый размер данных.'
     return 'Не удалось подключиться к серверу.'
   }

@@ -55,7 +55,7 @@ export function WidgetComposition({ draft, fields, creating, focus, back, change
     </div>
     <div className="widget-composition">
       <section className="widget-members">
-        <h2>Поля виджета <small>{members.length}</small></h2>
+        <h2>Поля виджета</h2>
         {!members.length && <div className="widget-empty">
           <span>В виджете пока нет полей</span>
           {!!available.length && <button className="field-link" type="button"

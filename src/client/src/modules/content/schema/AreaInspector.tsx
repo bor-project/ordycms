@@ -61,7 +61,7 @@ function AreaSettings({ area, designer, onChange }: {
         <Limits value={rule} onChange={limits => update({ ...rule, ...limits })} />
       </div>
     })}
-    {allowed.length > 0 && <Select label="Добавить разрешение" value="" options={allowed} empty="+ Добавить тип или группу"
+    {allowed.length > 0 && <Select label="Вид блока или группа" value="" options={allowed} empty="Добавить"
       onChange={value => value && onChange({ ...area, rules: [...area.rules, { ...updateRule(value), min: 0, max: 1000 }] })} />}
   </>
 }
@@ -82,8 +82,10 @@ export function AreaInspector({ draft, catalog, onChange, onCancel, initial }: E
     <TextField label="Название" maxLength={160} value={area.label} onChange={label => setArea({ ...area, label })} />
     <div className="designer-caption"><small>{area.code}</small></div>
     <AreaSettings area={area} onChange={setArea} designer={designer} />
-    <h4>Места использования · {uses.length}</h4>
-    <div className="designer-chips">{uses.map((item, index) => <span key={index}>{item}</span>)}</div>
+    {!!uses.length && <>
+      <h4>Места использования</h4>
+      <div className="designer-chips">{uses.map((item, index) => <span key={index}>{item}</span>)}</div>
+    </>}
   </Inspector>
 }
 

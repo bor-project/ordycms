@@ -13,6 +13,12 @@ Log.Logger = new LoggerConfiguration()
 try
 {
     var builder = WebApplication.CreateBuilder(args);
+    var debugSettings = builder.Configuration["ORDYCMS_DEBUG_SETTINGS"];
+    if (builder.Environment.IsDevelopment() && !string.IsNullOrWhiteSpace(debugSettings))
+    {
+        builder.Configuration.AddJsonFile(debugSettings, optional: true);
+    }
+
     builder.Services.AddSerilog((services, logger) => logger
         .ReadFrom.Configuration(builder.Configuration)
         .ReadFrom.Services(services)

@@ -49,10 +49,11 @@ export function ListSettings({ field, change, targets, owner, highlight }: Props
     </div>
     <div>
       <div className="field-line">
-        <h2>Разрешённые типы <small>{rules.length}</small></h2>
+        <h2>Разрешённые типы</h2>
         <button type="button" className="field-button" aria-expanded={query !== undefined}
+          aria-label={query === undefined ? 'Добавить тип' : undefined}
           disabled={rules.length >= 128} onClick={() => setQuery(query === undefined ? '' : undefined)}>
-          {query === undefined ? '+ Добавить тип' : 'Закрыть выбор'}
+          {query === undefined ? 'Добавить' : 'Закрыть выбор'}
         </button>
       </div>
       {query !== undefined && <div className="field-pick">

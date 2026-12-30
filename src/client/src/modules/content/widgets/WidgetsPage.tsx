@@ -26,7 +26,7 @@ export default function WidgetsPage() {
     <button className="field-button" type="button" onClick={() => failed.refetch()}>Повторить</button>
   </section>
   if (!catalog.data) return <p role="status">Загрузка виджетов…</p>
-  if (!id && !creating) return <TypeCatalog kind="widget" rows={catalog.data} count={row => row.fieldCount} />
+  if (!id && !creating) return <TypeCatalog kind="widget" rows={catalog.data} />
   if (id && !row && !catalog.isFetching) return <section className="fields">
     <Link to="/widgets" className="field-link">‹ Виджеты</Link>
     <p role="alert">Виджет не найден. Выберите другой виджет из каталога.</p>

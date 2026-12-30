@@ -2,8 +2,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
-import { createMemoryRouter, matchRoutes, Outlet, RouterProvider } from 'react-router'
+import { createMemoryRouter, matchRoutes, MemoryRouter, Outlet, RouterProvider } from 'react-router'
 import type { RouteObject } from 'react-router'
+import OverviewPage from '../src/modules/core/pages/OverviewPage.tsx'
+import PluginsPage from '../src/modules/core/pages/PluginsPage.tsx'
+import { PluginRegistryProvider } from '../src/plugins/provider.tsx'
 import { createPluginRegistry } from '../src/plugins/registry.ts'
 import { createPluginRoutes, withPageBoundary } from '../src/plugins/routes.ts'
 import type { CmsPlugin, CmsPluginPage } from '../src/plugins/types.ts'
@@ -185,4 +188,28 @@ test('page boundaries preserve root and wildcard route matching', () => {
   assert.equal(file?.route.id, 'test.plugin:files:page')
   assert.equal(file?.params['*'], 'folder/file.txt')
   assert.equal(matchRoutes(routes, '/unknown'), null)
+})
+
+test('overview and extension links mirror navigation and skip internal routes', () => {
+  const definition = plugin()
+  const registry = createPluginRegistry([{
+    ...definition,
+    routes: [
+      { ...definition.routes[0], id: 'types', title: 'Виджеты', path: '/widgets' },
+      { ...definition.routes[0], id: 'internal', path: '/schemas', navigation: undefined },
+      { ...definition.routes[0], id: 'settings', path: '/plugins', navigation: { label: 'Настройки' } },
+    ],
+  }])
+  function render(page: typeof PluginsPage, path: string) {
+    return renderToString(createElement(PluginRegistryProvider, { registry },
+      createElement(MemoryRouter, { initialEntries: [path] }, createElement(page))))
+  }
+  const overview = render(OverviewPage, '/')
+  const plugins = render(PluginsPage, '/plugins')
+  for (const html of [overview, plugins]) {
+    assert.match(html, /href="\/widgets"/)
+    assert.doesNotMatch(html, /href="\/schemas"/)
+  }
+  assert.match(overview, /href="\/plugins"/)
+  assert.doesNotMatch(plugins, /href="\/plugins"/)
 })

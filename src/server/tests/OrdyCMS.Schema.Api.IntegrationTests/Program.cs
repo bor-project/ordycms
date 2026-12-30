@@ -27,6 +27,7 @@ builder.WebHost.UseUrls("http://127.0.0.1:0");
 builder.Logging.SetMinimumLevel(LogLevel.Critical);
 builder.Services.AddProblemDetails();
 builder.Services.AddContentApi();
+builder.Services.AddSingleton<IFieldType, CaptionFieldType>();
 builder.Services.AddContentPersistence(connection);
 builder.Services.AddContentModule(options =>
 {
@@ -154,7 +155,9 @@ try
     await designer.RunWidgetConditionsAsync().ConfigureAwait(false);
     var pages = await designer.RunPageCatalogAsync().ConfigureAwait(false);
     await designer.RunSiteCatalogAsync(pages).ConfigureAwait(false);
+    await designer.RunStaticWidgetsAsync(pages).ConfigureAwait(false);
     await designer.RunFieldsAsync().ConfigureAwait(false);
+    await designer.RunBlueprintsAsync().ConfigureAwait(false);
     await VerifySemanticReuseAsync(client, token).ConfigureAwait(false);
     await VerifyPerformanceAsync(client, token).ConfigureAwait(false);
     Console.WriteLine("All schema authoring API integration checks passed.");

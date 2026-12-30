@@ -94,7 +94,7 @@ export function PageComposition({ draft, widgets, change, creating, focus, back 
     </div>
     <div className="widget-composition page-composition">
       <section className="widget-members">
-        <h2>Макет страницы <small>{slots.length}</small></h2>
+        <h2>Макет страницы</h2>
         {!slots.length && <div className="widget-empty">
           <span>На странице пока нет виджетов</span>
           {!!published.length && <button className="field-link" type="button"

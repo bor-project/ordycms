@@ -79,7 +79,7 @@ export function GridDesigner({ draft, catalog, field, form, disabled, onChange, 
             </div>}
           </div>)}
         </div>
-        <button type="button" className="schema-button" onClick={() => open('new')}>+ Добавить вид блока</button>
+        <button type="button" className="schema-button" aria-label="Добавить вид блока" onClick={() => open('new')}>Добавить</button>
         <div className="designer-branch">
           <h5>Типы областей</h5>
           {designer.areas.map(item => <button key={item.code} type="button" aria-pressed={!block && item === area}
@@ -147,7 +147,7 @@ export function GridDesigner({ draft, catalog, field, form, disabled, onChange, 
               <button key={item.code} className="designer-link" type="button" onClick={() => selectBlock(item.code)}>{item.icon} {item.label} ›</button>)}
           </div>)}
           <div className="designer-bar">
-            <button type="button" className="schema-button" onClick={() => open('new')}>+ Добавить вид блока</button>
+            <button type="button" className="schema-button" aria-label="Добавить вид блока" onClick={() => open('new')}>Добавить</button>
             <button type="button" className="schema-button" disabled={!designer.blocks.length} onClick={() => open('area')}>Выбрать разрешения</button>
           </div>
         </>}
@@ -203,7 +203,7 @@ function GridCanvas({ designer, block, active, open, onChange, locked }: {
       </div>
     </div>
     <div className="designer-bar">
-      <button type="button" className="schema-button" onClick={() => open(block.areas.length)}>+ Добавить область</button>
+      <button type="button" className="schema-button" aria-label="Добавить область" onClick={() => open(block.areas.length)}>Добавить</button>
     </div>
   </>
 }

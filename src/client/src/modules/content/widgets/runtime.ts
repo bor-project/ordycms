@@ -1,4 +1,5 @@
 import type { DraftNode, ModelSchemaDto, ObjectDraft, TypeSchemaDto } from '../contracts.ts'
+import { blueprintIndex } from '../builder/structure.ts'
 import { evaluateConditions } from './conditions.ts'
 
 function selectedValues(node: DraftNode): string[] {
@@ -9,9 +10,22 @@ function selectedValues(node: DraftNode): string[] {
 
 export function pageSlots(schema: ModelSchemaDto, type: TypeSchemaDto | undefined, path: readonly string[]) {
   if (!type) return
-  const { page, site } = schema.designer ?? {}
+  const page = schema.designer?.page
   if (!path.length && page?.code === type.code) return page.slots
-  if (path.length === 1) return site?.nodes.find(node => node.code === path[0] && node.typeCode === type.code)?.slots
+  return sitePageAt(schema, type, path)?.slots
+}
+
+export function instanceFocusPath(schema: ModelSchemaDto, page: string | null, slot: string | null) {
+  if (!page) return slot && schema.designer?.page?.slots.some(item => item.code === slot) ? [slot] : undefined
+  const placement = schema.designer?.site?.nodes.find(node => node.code === page)
+  if (!placement) return
+  if (!slot) return [page]
+  if (placement.slots?.some(item => item.code === slot)) return [page, slot]
+}
+
+export function sitePageAt(schema: ModelSchemaDto, type: TypeSchemaDto | undefined, path: readonly string[]) {
+  if (!type || path.length !== 1) return
+  return schema.designer?.site?.nodes.find(node => node.code === path[0] && node.typeCode === type.code)
 }
 
 export function pageSlotAt(schema: ModelSchemaDto, type: TypeSchemaDto | undefined, path: readonly string[]) {
@@ -22,9 +36,10 @@ export function pageSlotAt(schema: ModelSchemaDto, type: TypeSchemaDto | undefin
 }
 
 export function widgetFieldStates(schema: ModelSchemaDto, type: TypeSchemaDto | undefined, node: ObjectDraft, path: readonly string[] = []) {
-  if (!type) return
+  if (!type || node.instanceRef) return
   const root = schema.designer?.widget
-  const widget = path.length === 0 && type.code === root?.code ? root : pageSlotAt(schema, type, path)
+  const widget = schema.designer?.blueprint ? blueprintIndex(schema).get(type.code)
+    : path.length === 0 && type.code === root?.code ? root : pageSlotAt(schema, type, path)
   if (!widget?.conditions?.length) return
 
   const values = new Map<string, string[]>()

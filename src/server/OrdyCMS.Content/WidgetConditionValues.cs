@@ -53,7 +53,7 @@ internal static class WidgetConditionValues
                 ? members.Where(member => slots.Contains(member.PropertyDefinition.Code))
                     .Select(member => new { Page = "", Slot = member.PropertyDefinition.Code, Value = member.MemberValue })
                 : roots.Select(root => new { Page = "", Slot = "", Value = root.RootValue });
-        var occurrences = await owners.Where(owner => owner.Value.ContentRevisionId == revisionId)
+        var occurrences = await owners.Where(owner => owner.Value.ContentRevisionId == revisionId && owner.Value.InstanceReference == null)
             .Select(owner => new
             {
                 owner.Page,
@@ -130,7 +130,7 @@ internal static class WidgetConditionValues
         }
     }
 
-    private static void Validate(
+    internal static void Validate(
         long ownerId,
         Scope scope,
         IReadOnlyDictionary<string, Member> values,
@@ -199,13 +199,13 @@ internal static class WidgetConditionValues
         }
     }
 
-    private sealed record Scope(string? Label, RuleSet Rules);
+    internal sealed record Scope(string? Label, RuleSet Rules);
 
-    private sealed record RuleSet(
+    internal sealed record RuleSet(
         IReadOnlyList<WidgetCondition> Conditions,
         IReadOnlyDictionary<string, FieldDefinition> Fields);
 
-    private sealed record Member
+    internal sealed record Member
     {
         public required string Code { get; init; }
         public long ValueId { get; init; }

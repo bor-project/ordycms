@@ -17,7 +17,6 @@ export function removeMember(draft: WidgetDraft, code: string): WidgetDraft {
   return {
     ...draft,
     members: draft.members.filter(item => item.definition.code !== code),
-    conditions: draft.conditions.filter(rule => rule.source !== code && rule.field !== code),
   }
 }
 
@@ -47,18 +46,17 @@ export function compileWidget(draft: WidgetDraft, targets: FieldTarget[]): Schem
   form.label = draft.name.trim()
   form.role = 'element'
   const designer: Designer = {
-    widget: { code: draft.code, conditions: draft.conditions },
+    widget: { code: draft.code, conditions: [] },
     types: [form], editors: [], areas: [], blocks: [],
   }
   const schema = { code: widgetPrefix + draft.code, designer, types: [root] }
-  const conditional = new Set(draft.conditions.filter(rule => rule.effect !== 'require').map(rule => rule.field))
   for (const { publicId, version, definition } of draft.members) {
     const fieldRef = { publicId, version }
     const binding = bindField(schema, definition, fieldRef, targets)
     const { code, name, required } = definition
     schema.types.push(...binding.types)
     designer.types.push(...binding.forms)
-    root.properties.push({ ...newProperty(binding.value.key), code, isRequired: !!required && !conditional.has(code) })
+    root.properties.push({ ...newProperty(binding.value.key), code, isRequired: !!required })
     form.tabs[0].groups[0].fields.push({ code, label: name, fieldRef })
   }
   return schema
@@ -68,7 +66,7 @@ export function widgetForm(schema: ModelSchemaDto) {
   const widget = schema.designer?.widget
   const root = schema.designer?.types.find(type => type.code === widget?.code && type.role === 'element')
   if (!root || !widget) throw new Error('В этой версии нет виджета. Выберите другую версию.')
-  return { name: root.label, code: widget.code, conditions: widget.conditions, fields: getFields(root) }
+  return { name: root.label, code: widget.code, fields: getFields(root) }
 }
 
 export function pinnedId(field: FormField) {

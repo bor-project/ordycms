@@ -68,7 +68,7 @@ export default function SchemasPage() {
       {notice && <div className="content-notice" role="status">{notice}</div>}
       <div className="content-layout schema-workspace-layout">
         {!editing && <aside className="content-inventory" aria-label="Схемы">
-          <div className="content-inventory-heading"><h2>Схемы</h2><span>{rows.length}{models.hasNextPage ? '+' : ''}</span></div>
+          <div className="content-inventory-heading"><h2>Схемы</h2></div>
           <label className="content-search-label"><span className="sr-only">Найти схему</span><input className="content-search" placeholder="Найти схему" value={filter} onChange={event => setFilter(event.target.value)} /></label>
           {models.isPending ? <Loading /> : <>
             {models.isError && <ErrorState error={models.error} retry={() => void models.refetch()} />}

@@ -62,7 +62,7 @@ export default function PagesPage() {
   </section>
   const pages = catalog.data
   if (!pages) return <p role="status">Загрузка страниц…</p>
-  if (!editing) return <TypeCatalog kind="page" rows={pages} count={item => item.slots.length} />
+  if (!editing) return <TypeCatalog kind="page" rows={pages} />
   if (id && !row && !catalog.isFetching) return <section className="fields">
     <Link to="/pages" className="field-link">‹ Страницы</Link>
     <p role="alert">Страница не найдена. Выберите другую страницу из каталога.</p>

@@ -8,13 +8,11 @@ import { validateValue } from '../fields/settings.ts'
 import { useTargets } from '../fields/use-targets.ts'
 import { MediaExample, PatternResult, PreviewOptions, ValueInput } from '../fields/ValueCheck.tsx'
 import { isSupportedDecimal, parseExactNumber } from '../numeric.ts'
-import { conditionIssue, evaluateConditions } from './conditions.ts'
-import type { WidgetCondition, WidgetMember } from './contracts.ts'
+import type { WidgetMember } from './contracts.ts'
 import './preview.css'
 
 interface Props {
   members: WidgetMember[]
-  conditions: WidgetCondition[]
 }
 
 function SampleList({ field, rows, change }: {
@@ -51,7 +49,7 @@ function SampleInput({ field, values, change }: {
           onClick={() => change(values.toSpliced(i, 1))}><CloseIcon /></button>
       </div>)}
       <button type="button" className="field-button" disabled={values.length >= Number(field.manyMax || Infinity)}
-        onClick={() => change([...values, ''])}>+ Добавить значение</button>
+        aria-label={'Добавить значение в ' + field.name} onClick={() => change([...values, ''])}>Добавить</button>
     </fieldset>
   }
   const radio = field.flagStyle === 'radio' || field.appearance === 'radio'
@@ -102,7 +100,7 @@ function generatedValue(field: FieldDefinition, values: string[], rows?: TrialIt
   }
 }
 
-function Samples({ members, conditions }: Props) {
+function Samples({ members }: Props) {
   const [inputs, setInputs] = useState(new Map<string, string[]>())
   const [lists, setLists] = useState(new Map<string, TrialItem[]>())
   const values = new Map<string, string[]>()
@@ -110,23 +108,19 @@ function Samples({ members, conditions }: Props) {
     const initial = field.initial || (field.kind === 'flag' && field.required ? 'false' : '')
     values.set(field.code, inputs.get(field.code) ?? (initial ? [initial] : []))
   }
-  const states = evaluateConditions(conditions, values)
-  const available = members.filter(({ definition }) => states.get(definition.code)?.visible !== false)
-  const visible = available.filter(({ definition }) => !definition.hideEditor)
+  const visible = members.filter(({ definition }) => !definition.hideEditor)
   if (!visible.length) return <p>Нет видимых полей</p>
 
-  const sources = new Map(available.map(item => [item.publicId + '@' + item.version, item.definition.code]))
-  for (const { definition: field } of available) {
+  const sources = new Map(members.map(item => [item.publicId + '@' + item.version, item.definition.code]))
+  for (const { definition: field } of members) {
     if (field.kind !== 'slug' || (field.allowManual && inputs.has(field.code))) continue
     const source = sources.get(field.source ?? '')
     if (source) values.set(field.code, [generatedValue(field, values.get(source) ?? [])])
   }
 
   return <div className="field-stack widget-samples">
-    {visible.map(({ definition }) => {
-      const { code, kind } = definition
-      const required = !!definition.required || !!states.get(code)?.required
-      const field = { ...definition, required }
+    {visible.map(({ definition: field }) => {
+      const { code, kind, required } = field
       const caption = field.name + (required ? ' *' : '')
       if (kind === 'media') return <fieldset key={code} disabled={field.readOnly}><MediaExample field={{ ...field, name: caption }} /></fieldset>
       if (kind === 'list') return <fieldset className="widget-list" key={code} disabled={field.readOnly}>
@@ -154,14 +148,12 @@ function Samples({ members, conditions }: Props) {
   </div>
 }
 
-export function WidgetPreview({ members, conditions }: Props) {
+export function WidgetPreview({ members }: Props) {
   const [revision, setRevision] = useState(0)
-  const issue = conditionIssue(members, conditions)
-  if (issue) return <p role="alert">{issue}</p>
   if (!members.length) return <p>В виджете пока нет полей.</p>
   const key = members.map(item => item.publicId + '@' + item.version).join('/') + ':' + revision
   return <div className="field-stack">
-    <Samples key={key} members={members} conditions={conditions} />
+    <Samples key={key} members={members} />
     <button type="button" className="field-button" onClick={() => setRevision(revision + 1)}>Очистить пробные значения</button>
   </div>
 }

@@ -65,7 +65,7 @@ export function SourceChooser({ modelVersionId, publicId, entry, onChoose, close
   const selected = revisions.find(source => source.version === version)
   const local = item === 'local'
   const unchanged = current?.publicId === item && current.version === version
-  const count = entry.area.blocks.length
+  const hasBlocks = entry.area.blocks.length > 0
   return <div className="layout-source">
     {query.isError && <div className="content-alert" role="alert">Не удалось загрузить список областей.
       <button type="button" className="content-action" onClick={() => void query.refetch()}>Повторить</button></div>}
@@ -87,7 +87,7 @@ export function SourceChooser({ modelVersionId, publicId, entry, onChoose, close
       <button type="button" className="content-action" onClick={close}>Отмена</button>
       <button type="button" className="content-action primary" disabled={!local && (!selected || unchanged)}
         onClick={() => onChoose(local ? undefined : { publicId: item, version })}>
-        {local ? 'Создать локальную' : count ? `Заменить блоки (${count}) ссылкой` : 'Применить'}
+        {local ? 'Создать локальную' : hasBlocks ? 'Заменить блоки ссылкой' : 'Применить'}
       </button>
     </div>
   </div>

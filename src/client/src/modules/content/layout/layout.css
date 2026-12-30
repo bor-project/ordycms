@@ -101,7 +101,7 @@
 .layout-area > header, .layout-inspector > header, .layout-dialog > header { display: flex; align-items: center; gap: 8px; }
 .layout-area > header { flex-wrap: wrap; padding: 3px 2px 9px; gap: 5px; }
 .layout-area > header h4 { flex: 1 1 90px; font-size: 12px; font-weight: 650; color: #385e4a; }
-.layout-area > header .layout-count, .layout-dimensions {
+.layout-dimensions {
   background: #eff5f1;
   color: #4a6556;
   padding: 3px 6px;

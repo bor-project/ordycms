@@ -185,7 +185,7 @@ internal sealed class ContentReader : IContentReader
         var modelId = ContentIdentifiers.Positive(id, nameof(id));
         await using var database = await _databaseFactory.CreateDbContextAsync(token).ConfigureAwait(false);
         var rows = await database.RevisionLayouts.AsNoTracking()
-            .Where(layout => layout.SharedType != null && layout.ContentRevision.ModelVersionId == modelId)
+            .Where(layout => layout.SharedType != null && layout.ContentRevision.ContentItem.ContentRemoval == null && layout.ContentRevision.ModelVersionId == modelId)
             .OrderBy(layout => layout.Name).ThenByDescending(layout => layout.ContentRevision.Version)
             .Select(layout => new
             {
@@ -205,13 +205,24 @@ internal sealed class ContentReader : IContentReader
         }).ToArray();
     }
 
-    public async Task<ContentPage<ContentItemDto>> ListItemsAsync(string? after, int limit, CancellationToken cancellationToken)
+    public async Task<ContentPage<ContentItemDto>> ListItemsAsync(
+        string? after,
+        int limit,
+        CancellationToken cancellationToken,
+        bool sitesOnly = false)
     {
         ValidateLimit(limit);
         var cursor = after is null ? 0L : ContentIdentifiers.NonNegative(after, nameof(after));
         await using var database = await _databaseFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         var count = limit + 1;
-        var query = database.ContentItems.AsNoTracking().Where(item => item.Id > cursor).OrderBy(item => item.Id).Take(count);
+        var scope = database.ContentItems.AsNoTracking().Where(item => item.ContentRemoval == null && item.Id > cursor);
+        if (sitesOnly)
+        {
+            scope = scope.Where(item => item.ContentRevisions.Any(row =>
+                row.ModelVersion.ModelDefinition.Code.StartsWith("ordy_type_site_") ||
+                row.ModelVersion.ModelDefinition.Code.StartsWith(SiteSchema.Prefix)));
+        }
+        var query = scope.OrderBy(item => item.Id).Take(count);
         var rows = await ItemRows(query).ToArrayAsync(cancellationToken).ConfigureAwait(false);
         var visible = rows.Length > limit ? rows[..limit] : rows;
         var items = visible.Select(ToItemDto).ToArray();
@@ -222,7 +233,7 @@ internal sealed class ContentReader : IContentReader
     public async Task<ContentItemDto> GetItemAsync(Guid publicId, CancellationToken cancellationToken)
     {
         await using var database = await _databaseFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        var query = database.ContentItems.AsNoTracking().Where(item => item.PublicId == publicId);
+        var query = database.ContentItems.AsNoTracking().Where(item => item.ContentRemoval == null && item.PublicId == publicId);
         var item = await ItemRows(query).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
             ?? throw NotFound("The content item was not found.");
         return ToItemDto(item);
@@ -238,16 +249,17 @@ internal sealed class ContentReader : IContentReader
                 {
                     Version = revision.Version,
                     TypeVersion = revision.ModelVersion.Version,
-                    SiteName = revision.ModelVersion.ModelDefinition.Code.StartsWith(SiteSchema.Prefix)
+                    SiteName = (revision.ModelVersion.ModelDefinition.Code.StartsWith(SiteSchema.Prefix) || revision.ModelVersion.ModelDefinition.Code.StartsWith("ordy_type_site_"))
                         ? revision.ContentRoot!.RootValue.ObjectMemberObjectValues
                             .Where(member => member.PropertyDefinition.Code == "site_name")
                             .Select(member => member.MemberValue.LiteralValue!.LiteralText!.Value).FirstOrDefault()
                         : null,
-                    Domain = revision.ModelVersion.ModelDefinition.Code.StartsWith(SiteSchema.Prefix)
+                    Domain = (revision.ModelVersion.ModelDefinition.Code.StartsWith(SiteSchema.Prefix) || revision.ModelVersion.ModelDefinition.Code.StartsWith("ordy_type_site_"))
                         ? revision.ContentRoot!.RootValue.ObjectMemberObjectValues
                             .Where(member => member.PropertyDefinition.Code == "domain")
                             .Select(member => member.MemberValue.LiteralValue!.LiteralText!.Value).FirstOrDefault()
                         : null,
+                    IsStatic = revision.StaticInstance != null,
                     SharedType = revision.RevisionLayout!.SharedType,
                     Name = revision.RevisionLayout.Name ?? revision.ContentRoot!.RootValue.ObjectMemberObjectValues
                         .Where(member => (member.PropertyDefinition.Code == "title" || member.PropertyDefinition.Code == "name")
@@ -273,7 +285,8 @@ internal sealed class ContentReader : IContentReader
         var shared = item.Latest?.SharedType;
         var siteName = item.Latest?.SiteName;
         var domain = item.Latest?.Domain;
-        return new ContentItemDto(id, item.PublicId, version, active, sequence, name, shared, siteName, domain);
+        var isStatic = item.Latest?.IsStatic == true;
+        return new ContentItemDto(id, item.PublicId, version, active, sequence, name, shared, siteName, domain, isStatic);
     }
 
     internal sealed record Heading
@@ -283,6 +296,7 @@ internal sealed class ContentReader : IContentReader
         public string? SharedType { get; init; }
         public string? SiteName { get; init; }
         public string? Domain { get; init; }
+        public bool IsStatic { get; init; }
         public long TypeVersion { get; init; }
     }
 
@@ -317,7 +331,7 @@ internal sealed class ContentReader : IContentReader
         var number = ContentIdentifiers.Positive(version, nameof(version));
         await using var database = await _databaseFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         var row = await RevisionRows(database.ContentRevisions.AsNoTracking()
-                .Where(revision => revision.ContentItem.PublicId == publicId && revision.Version == number))
+                .Where(revision => revision.ContentItem.ContentRemoval == null && revision.ContentItem.PublicId == publicId && revision.Version == number))
             .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
             ?? throw NotFound("The content revision was not found.");
         var layout = await DesignStore.ReadLayoutAsync<LayoutDto>(database, row.Id, cancellationToken).ConfigureAwait(false);
@@ -341,7 +355,13 @@ internal sealed class ContentReader : IContentReader
         var itemId = await FindItemAsync(database, publicId, cancellationToken).ConfigureAwait(false);
         var values = await database.DataValues.AsNoTracking()
             .Where(value => valueIds.Contains(value.Id) && value.ContentRevision.ContentItemId == itemId)
-            .Select(value => new { value.Id, value.TypeDefinitionId, value.LiteralValueId })
+            .Select(value => new
+            {
+                value.Id,
+                value.TypeDefinitionId,
+                value.LiteralValueId,
+                InstanceId = (Guid?)value.InstanceReference!.TargetContentItem.PublicId
+            })
             .ToArrayAsync(cancellationToken).ConfigureAwait(false);
         if (values.Length != valueIds.Length)
         {
@@ -363,16 +383,30 @@ internal sealed class ContentReader : IContentReader
         var literalIds = values.Where(value => value.LiteralValueId.HasValue)
             .Select(value => value.LiteralValueId!.Value).Distinct().ToArray();
         var literals = await ReadLiteralsAsync(database, literalIds, cancellationToken).ConfigureAwait(false);
+        var targets = values.Where(value => value.InstanceId.HasValue)
+            .Select(value => value.InstanceId!.Value).Distinct().ToArray();
+        var instances = await StaticInstanceReader.ResolveAsync(database, targets, cancellationToken).ConfigureAwait(false);
         var membersByOwner = members.ToLookup(member => member.ObjectValueId);
         var itemsByOwner = items.ToLookup(item => item.ArrayValueId);
-        var results = values.ToDictionary(value => value.Id, value => new ContentValueDto(
-            ContentIdentifiers.Format(value.Id), ContentIdentifiers.Format(value.TypeDefinitionId),
-            value.LiteralValueId is { } literalId ? literals[literalId] : null,
-            membersByOwner[value.Id].Select(member => new ObjectMemberDto(
-                ContentIdentifiers.Format(member.PropertyDefinitionId), member.Code,
-                ContentIdentifiers.Format(member.MemberValueId))).ToArray(),
-            itemsByOwner[value.Id].Select(item => new ArrayItemDto(
-                item.Position, ContentIdentifiers.Format(item.ItemValueId))).ToArray()));
+        var results = values.ToDictionary(value => value.Id, value =>
+        {
+            var id = ContentIdentifiers.Format(value.Id);
+            var type = ContentIdentifiers.Format(value.TypeDefinitionId);
+            var literal = value.LiteralValueId is { } literalId ? literals[literalId] : null;
+            var properties = membersByOwner[value.Id].Select(member =>
+            {
+                var propertyId = ContentIdentifiers.Format(member.PropertyDefinitionId);
+                var childId = ContentIdentifiers.Format(member.MemberValueId);
+                return new ObjectMemberDto(propertyId, member.Code, childId);
+            }).ToArray();
+            var children = itemsByOwner[value.Id].Select(item =>
+            {
+                var childId = ContentIdentifiers.Format(item.ItemValueId);
+                return new ArrayItemDto(item.Position, childId);
+            }).ToArray();
+            var target = value.InstanceId is { } instanceId ? instances.GetValueOrDefault(instanceId) : null;
+            return new ContentValueDto(id, type, literal, properties, children, value.InstanceId, target);
+        });
         return valueIds.Select(id => results[id]).ToArray();
     }
 
@@ -394,7 +428,7 @@ internal sealed class ContentReader : IContentReader
 
     private static async Task<long> FindItemAsync(ContentDbContext database, Guid publicId, CancellationToken cancellationToken)
     {
-        return await database.ContentItems.AsNoTracking().Where(item => item.PublicId == publicId)
+        return await database.ContentItems.AsNoTracking().Where(item => item.ContentRemoval == null && item.PublicId == publicId)
             .Select(item => (long?)item.Id).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
             ?? throw NotFound("The content item was not found.");
     }
@@ -402,13 +436,19 @@ internal sealed class ContentReader : IContentReader
     private static IQueryable<RevisionRow> RevisionRows(IQueryable<ContentRevision> revisions)
     {
         return revisions.Select(revision => new RevisionRow(revision.Id, revision.ContentItem.PublicId, revision.Version,
-            revision.ModelVersionId, revision.TypeDefinitionId, revision.ContentRoot!.RootValueId, revision.CreatedAt));
+            revision.ModelVersionId, revision.TypeDefinitionId, revision.ContentRoot!.RootValueId, revision.CreatedAt, revision.StaticInstance != null));
     }
 
-    private static ContentRevisionDto ToRevisionDto(RevisionRow revision) => new(
-        ContentIdentifiers.Format(revision.Id), revision.PublicId, ContentIdentifiers.Format(revision.Version),
-        ContentIdentifiers.Format(revision.ModelVersionId), ContentIdentifiers.Format(revision.TypeDefinitionId),
-        ContentIdentifiers.Format(revision.RootValueId), revision.CreatedAt);
+    private static ContentRevisionDto ToRevisionDto(RevisionRow revision)
+    {
+        var id = ContentIdentifiers.Format(revision.Id);
+        var version = ContentIdentifiers.Format(revision.Version);
+        var model = ContentIdentifiers.Format(revision.ModelVersionId);
+        var type = ContentIdentifiers.Format(revision.TypeDefinitionId);
+        var root = ContentIdentifiers.Format(revision.RootValueId);
+        return new ContentRevisionDto(id, revision.PublicId, version, model, type, root, revision.CreatedAt,
+            IsStatic: revision.IsStatic);
+    }
 
     private static async Task<IReadOnlyDictionary<long, LiteralDto>> ReadLiteralsAsync(
         ContentDbContext database, long[] ids, CancellationToken cancellationToken)
@@ -455,8 +495,15 @@ internal sealed class ContentReader : IContentReader
 
     private sealed record ConstraintRow(long OwnerId, string Code, long ArgumentId);
 
-    private sealed record RevisionRow(long Id, Guid PublicId, long Version, long ModelVersionId,
-        long TypeDefinitionId, long RootValueId, DateTime CreatedAt);
+    private sealed record RevisionRow(
+        long Id,
+        Guid PublicId,
+        long Version,
+        long ModelVersionId,
+        long TypeDefinitionId,
+        long RootValueId,
+        DateTime CreatedAt,
+        bool IsStatic);
 
     private sealed record LiteralPayload(long Id, string Kind, string? Text, long? Integer, string? Decimal,
         bool? Boolean, DateTime? Timestamp, Guid? Uuid, byte[]? Binary);

@@ -49,7 +49,7 @@ export function FormCanvas({ form, designer, active, setActive, onChange, open, 
           if (source === form && (sort || tabIndex === index)) open({ kind: 'tab', tab: tabIndex })
           else setActive(tabIndex)
         }}>{sort && source === form && <span className="designer-grip" />}{tab.label}</button>)}
-      <button type="button" className="designer-link" onClick={() => open({ kind: 'tab', tab: form.tabs.length })}>+ Вкладка</button>
+      <button type="button" className="designer-link" aria-label="Добавить вкладку" onClick={() => open({ kind: 'tab', tab: form.tabs.length })}>Добавить</button>
       <button type="button" className="designer-link" aria-pressed={sort} onClick={() => setSort(!sort)}>{sort ? 'Завершить' : 'Изменить порядок'}</button>
     </div>
     {inherited && <button className="designer-link" type="button" onClick={() => openType(current.source.code)}>Композиция · {current.source.label} ›</button>}
@@ -74,13 +74,13 @@ export function FormCanvas({ form, designer, active, setActive, onChange, open, 
         </button>
         {field.areaType && <button type="button" className="designer-link" onClick={() => openGrid(field.code)}>Настроить ›</button>}
       </div>)}
-      {!inherited && <button type="button" className="designer-link"
+      {!inherited && <button type="button" className="designer-link" aria-label={'Добавить поле в ' + group.label}
         {...(!locked ? dragProps('field', '', key => move(key, groupIndex, group.fields.length)) : {})} draggable={false}
-        onClick={() => open({ kind: 'field', location: { tab: index, group: groupIndex, field: group.fields.length } })}>+ Добавить поле</button>}
+        onClick={() => open({ kind: 'field', location: { tab: index, group: groupIndex, field: group.fields.length } })}>Добавить</button>}
     </section>)}
     <div className="designer-bar">
-      {!inherited && current && <button type="button" className="schema-button" onClick={() =>
-        open({ kind: 'group', tab: index, group: current.tab.groups.length })}>+ Группа</button>}
+      {!inherited && current && <button type="button" className="schema-button" aria-label="Добавить группу" onClick={() =>
+        open({ kind: 'group', tab: index, group: current.tab.groups.length })}>Добавить</button>}
       <button className="schema-button" type="button" disabled={!canPreview} onClick={preview}>Предпросмотр</button>
     </div>
   </>

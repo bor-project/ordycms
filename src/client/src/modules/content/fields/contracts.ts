@@ -1,10 +1,10 @@
-export const fieldKinds = {
+export type FieldKind = string
+export const fieldKinds: Readonly<Record<FieldKind, string>> = {
   text: 'Текст', number: 'Число', flag: 'Логическое значение', date: 'Дата и время',
   options: 'Перечисление', email: 'Электронная почта', list: 'Список', relationship: 'Связь',
   join: 'Обратная связь', computed: 'Вычисляемое поле', rich: 'Форматированный текст',
   media: 'Медиа', slug: 'Адрес страницы (Slug)', point: 'Координаты', code: 'Код', json: 'JSON',
 }
-export type FieldKind = keyof typeof fieldKinds
 export interface ListRule { id: string; min: string; max: string }
 export interface FieldDefinition {
   name: string

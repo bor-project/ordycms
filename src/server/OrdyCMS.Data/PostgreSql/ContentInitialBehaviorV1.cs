@@ -28,8 +28,9 @@ public static partial class ContentInitialBehaviorV1
         var definitions = CreateOperations();
         var shared = SharedContentOperations();
         var designs = DesignOperations();
+        var instances = InstanceOperations();
         var guards = AppendOnlyOperations();
-        return definitions.Concat(shared).Concat(designs).Concat(guards);
+        return definitions.Concat(shared).Concat(designs).Concat(instances).Concat(guards);
     }
 
     private static IEnumerable<MigrationOperation> AppendOnlyOperations()
@@ -53,7 +54,8 @@ public static partial class ContentInitialBehaviorV1
             "literal_decimal", "literal_boolean", "literal_timestamp", "literal_uuid", "literal_binary",
             "type_constraint", "property_constraint", "type_enumeration", "enumeration_item",
             "content_item", "content_revision", "content_activation", "data_value", "content_root",
-            "object_member", "array_item", "design_node", "design_edge", "model_design", "revision_layout"
+            "object_member", "array_item", "design_node", "design_edge", "model_design", "revision_layout",
+            "static_instance", "instance_reference", "content_removal"
         };
         foreach (var table in tables)
         {

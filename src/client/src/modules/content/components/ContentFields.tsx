@@ -11,12 +11,16 @@ import { CatalogList } from './CatalogList.tsx'
 import { PropertyExtension } from './ExtensionViews.tsx'
 import type { FormField } from '../designer-contracts.ts'
 import { formTabs } from '../layout/model.ts'
+import { StaticInstanceSlot } from './StaticInstanceSlot.tsx'
 import { SiteFields } from './SiteFields.tsx'
-import { pageSlotAt, pageSlots, widgetFieldStates } from '../widgets/runtime.ts'
+import { pageSlotAt, pageSlots, sitePageAt, widgetFieldStates } from '../widgets/runtime.ts'
 import './content-editor.css'
 import './site-fields.css'
+import './instance-tabs.css'
+import './static-instance-slot.css'
 
 interface FormOptions {
+  instanceFocus?: readonly string[]
   tab?: number
   onTabChange?: (index: number) => void
   renderArea?: (field: FormField) => ReactNode
@@ -24,6 +28,7 @@ interface FormOptions {
 }
 
 export interface ContentFieldsProps extends FormOptions {
+  allowInstanceLinks?: boolean
   schema: ModelSchemaDto
   value: DraftNode
   onChange: (next: DraftNode) => void
@@ -34,6 +39,7 @@ export interface ContentFieldsProps extends FormOptions {
 }
 
 interface FieldProps {
+  allowInstanceLinks?: boolean
   field?: FieldDefinition
   form?: FormOptions
   editorKey?: string | null
@@ -52,16 +58,17 @@ interface FieldProps {
   onFocusField: (path: readonly string[], target?: FocusTarget) => void
 }
 
-type FocusTarget = 'field' | 'add' | 'move-up' | 'move-down'
+type FocusTarget = 'placement' | 'field' | 'add' | 'move-up' | 'move-down'
 
 const kindLabels = {
   text: 'Текст', integer: 'Целое', decimal: 'Число', boolean: 'Логическое',
   timestamp: 'Дата и время', uuid: 'UUID', binary: 'Файл', object: 'Объект', array: 'Массив',
 }
 
-export function ContentFields({ schema, value, onChange, disabled = false, issues = [], sessionKey = 'content', onBusyChange, ...form }: ContentFieldsProps) {
+export function ContentFields({ schema, value, onChange, allowInstanceLinks, disabled = false, issues = [], sessionKey = 'content', onBusyChange, ...form }: ContentFieldsProps) {
   const types = useMemo(() => new Map(schema.types.map(type => [type.id, type])), [schema])
   const container = useRef<HTMLDivElement>(null)
+  const dispatch = useAppDispatch()
   const focusFrame = useRef<number | null>(null)
   const pendingFiles = useRef(new Set<string>())
   const [pendingFile, setPendingFile] = useState(false)
@@ -99,12 +106,21 @@ export function ContentFields({ schema, value, onChange, disabled = false, issue
         }
         return
       }
-      const field = [...element.querySelectorAll<HTMLElement>('[data-content-path]')]
-        .find(candidate => candidate.dataset.contentPath === pointer)
+      const fields = [...element.querySelectorAll<HTMLElement>('[data-content-path]')]
+      const field = fields.find(candidate => candidate.dataset.contentPath === pointer)
+        ?? (target === 'placement' && path.length === 2 ? fields.find(candidate => candidate.dataset.contentPath === toPointer(path.slice(0, 1))) : undefined)
       if (!field) {
         return
       }
       const heading = field.firstElementChild
+      if (target === 'placement') {
+        if (field.classList.contains('content-site-page')) {
+          field.scrollIntoView({ block: 'start', inline: 'nearest' })
+          field.focus({ preventScroll: true })
+          return
+        }
+        field.scrollIntoView({ block: 'center', inline: 'nearest' })
+      }
       if (target === 'move-up' || target === 'move-down') {
         const direction = target === 'move-up' ? 'up' : 'down'
         const button = heading?.querySelector<HTMLButtonElement>(`button[data-content-move="${direction}"]`)
@@ -130,6 +146,12 @@ export function ContentFields({ schema, value, onChange, disabled = false, issue
     })
   }, [sessionKey])
 
+  useEffect(() => {
+    if (!form.instanceFocus) return
+    dispatch(setBranchCollapsed({ key: sessionKey + ':' + toPointer(form.instanceFocus), collapsed: false }))
+    onFocusField(form.instanceFocus, 'placement')
+  }, [dispatch, form.instanceFocus, onFocusField, sessionKey])
+
   useEffect(() => () => {
     pendingFiles.current.clear()
     busyCallback.current?.(false)
@@ -140,7 +162,7 @@ export function ContentFields({ schema, value, onChange, disabled = false, issue
 
   return (
     <div ref={container} className="content-editor" data-editor-session={sessionKey}>
-      <DraftField node={value} form={form} label={types.get(value.typeId)?.code ?? 'Значение'} path={[]} schema={schema}
+      <DraftField node={value} form={form} allowInstanceLinks={allowInstanceLinks} label={types.get(value.typeId)?.code ?? 'Значение'} path={[]} schema={schema}
         types={types} onChange={onChange} disabled={disabled || pendingFile} issues={issues} sessionKey={sessionKey} onFileBusy={onFileBusy} onFocusField={onFocusField} />
     </div>
   )
@@ -211,13 +233,6 @@ function ObjectField(props: ContainerProps & { node: ObjectDraft }) {
     const state = states?.get(code)
     const required = state?.required ?? property.isRequired
     const pointer = toPointer([...path, code])
-    if (state?.visible === false) {
-      const problem = props.issues.find(issue => issue.path === pointer || issue.path.startsWith(pointer + '/'))
-      if (!problem) return null
-      return <p className="content-field-error" role="alert" key={code}>
-        Поле «{label}» скрыто. {problem.message} Верните прежний выбор и исправьте значение.
-      </p>
-    }
     const editorKey = schema.designer?.editors.find(editor => editor.code === entry.editor)?.key
     if (!Object.hasOwn(node.properties, code)) return (
       <div className="content-optional-field" key={code}>
@@ -237,8 +252,9 @@ function ObjectField(props: ContainerProps & { node: ObjectDraft }) {
   const error = actionError && <p className="content-field-error" role="alert">{actionError}</p>
   const site = schema.designer?.site
   if (site && !path.length && type?.code === site.code) {
+    const focus = props.form?.instanceFocus
     return <>
-      <SiteFields key={props.sessionKey} site={site} value={node} issues={props.issues} disabled={disabled}
+      <SiteFields key={props.sessionKey + ':' + (focus ? toPointer(focus) : '')} initialPage={focus?.[0]} site={site} value={node} issues={props.issues} disabled={disabled}
         change={changeProperty} renderPage={field} />
       {error}
       <FieldErrors issues={props.ownIssues} />
@@ -246,12 +262,17 @@ function ObjectField(props: ContainerProps & { node: ObjectDraft }) {
   }
   const slots = pageSlots(schema, type, path)
   if (slots) {
+    const page = sitePageAt(schema, type, path)
+    const inputs = !node.instanceRef && <div className="content-page-grid">
+      {slots.map(slot => <div key={slot.code} className="content-page-slot" style={{ gridColumnEnd: 'span ' + slot.width }}>
+        {field(slot)}
+      </div>)}
+    </div>
     return <div className="content-page-instance">
-      <div className="content-page-grid">
-        {slots.map(slot => <div key={slot.code} className="content-page-slot" style={{ gridColumnEnd: 'span ' + slot.width }}>
-          {field(slot)}
-        </div>)}
-      </div>
+      {page && props.allowInstanceLinks
+        ? <StaticInstanceSlot key={props.sessionKey} slot={page} node={node} schema={schema}
+            depth={path.length} disabled={disabled} onChange={onChange}>{inputs}</StaticInstanceSlot>
+        : inputs}
       {error}
       <FieldErrors issues={props.ownIssues} />
     </div>
@@ -259,8 +280,12 @@ function ObjectField(props: ContainerProps & { node: ObjectDraft }) {
   const slot = pageSlotAt(schema, type, path)
   if (slot) {
     const fields = tabs.flatMap(tab => tab.groups.flatMap(group => group.fields))
-    return <ContainerField {...props} count={Object.keys(node.properties).length} version={slot.version}>
-      <div className="content-object-fields">{fields.map(field)}</div>
+    const inputs = !node.instanceRef && <div className="content-object-fields">{fields.map(field)}</div>
+    return <ContainerField {...props} version={slot.version}>
+      {props.allowInstanceLinks
+        ? <StaticInstanceSlot key={props.sessionKey} slot={slot} node={node} schema={schema}
+            depth={path.length} disabled={disabled} onChange={onChange}>{inputs}</StaticInstanceSlot>
+        : inputs}
       {error}
     </ContainerField>
   }
@@ -284,9 +309,9 @@ function ObjectField(props: ContainerProps & { node: ObjectDraft }) {
       </section>)}
       {error}
     </div>
-    return path.length ? <ContainerField {...props} count={Object.keys(node.properties).length}>{form}</ContainerField> : form
+    return path.length ? <ContainerField {...props}>{form}</ContainerField> : form
   }
-  return <ContainerField {...props} count={Object.keys(node.properties).length}>
+  return <ContainerField {...props}>
     <div className="content-object-fields">
       {definitions.map(property => field({ code: property.code, label: property.code }))}
       {definitions.length === 0 && <span className="content-field-empty">Нет полей</span>}
@@ -300,7 +325,7 @@ function ArrayField(props: ContainerProps & { node: ArrayDraft }) {
   const [actionError, setActionError] = useState<string | null>(null)
   const itemTypeId = types.get(node.typeId)?.itemTypeId
   if (props.field?.kind === 'list') {
-    return <ContainerField {...props} count={node.items.length}>
+    return <ContainerField {...props}>
       <CatalogList field={props.field} schema={schema} node={node} disabled={disabled} onChange={onChange} />
     </ContainerField>
   }
@@ -343,7 +368,7 @@ function ArrayField(props: ContainerProps & { node: ArrayDraft }) {
   }
 
   return (
-    <ContainerField {...props} count={node.items.length}>
+    <ContainerField {...props}>
       <div className="content-array-fields">
         {node.items.map((item, index) => (
           <DraftField {...props} key={`${item.sourceId ?? 'new'}:${index}`} node={item} path={[...path, String(index)]}
@@ -362,7 +387,7 @@ function ArrayField(props: ContainerProps & { node: ArrayDraft }) {
         <div>
           <button type="button" className="content-editor-button" disabled={disabled || !itemTypeId || path.length >= 64 || (!!props.field?.manyMax && node.items.length >= Number(props.field.manyMax))}
             data-content-add-path={toPointer(path)}
-            aria-label={`Добавить элемент в ${props.label}`} onClick={addItem}>Добавить элемент</button>
+            aria-label={`Добавить элемент в ${props.label}`} onClick={addItem}>Добавить</button>
         </div>
       </div>
       {actionError && <p className="content-field-error" role="alert">{actionError}</p>}
@@ -370,7 +395,7 @@ function ArrayField(props: ContainerProps & { node: ArrayDraft }) {
   )
 }
 
-function ContainerField({ node, label, path, required, ownIssues, issues, sessionKey, actions, count, version, children }: ContainerProps & { count: number; version?: string; children: ReactNode }) {
+function ContainerField({ node, label, path, required, ownIssues, issues, sessionKey, actions, version, children }: ContainerProps & { version?: string; children: ReactNode }) {
   const id = useId()
   const pointer = toPointer(path)
   const dispatch = useAppDispatch()
@@ -385,10 +410,8 @@ function ContainerField({ node, label, path, required, ownIssues, issues, sessio
           onClick={() => dispatch(setBranchCollapsed({ key: collapseKey, collapsed: !collapsed }))}>
           <span className="content-branch-caret" data-expanded={!collapsed} aria-hidden="true">▸</span>
           <span id={`${id}-label`}>{label}{required && <span className="content-required" aria-hidden="true"> *</span>}</span>
-          {version ? <span className="content-field-count">v{version}</span> : <>
-            <span className="content-kind">{kindLabels[node.kind]}</span>
-            <span className="content-field-count">{count}</span>
-          </>}
+          {version ? <span className="content-field-version">v{version}</span>
+            : <span className="content-kind">{kindLabels[node.kind]}</span>}
         </button>
         {actions && <div className="content-field-actions">{actions}</div>}
       </div>
@@ -441,7 +464,7 @@ function ScalarField(props: ContainerProps & { node: ScalarDraft }) {
     <div className="content-scalar-field" data-content-path={toPointer(path)}>
       <div className="content-field-heading">
         <label className="content-field-label" htmlFor={id}>{label}{required && <span className="content-required" aria-hidden="true"> *</span>}</label>
-        <span className="content-kind">{props.field ? fieldKinds[props.field.kind] : kindLabels[node.kind]}</span>
+        <span className="content-kind">{props.field ? fieldKinds[props.field.kind] ?? props.field.kind : kindLabels[node.kind]}</span>
         {actions && <div className="content-field-actions">{actions}</div>}
       </div>
       {extension ? <PropertyExtension editorKey={props.editorKey} fallback={input} id={id} disabled={disabled} label={label}

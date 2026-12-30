@@ -2,7 +2,27 @@
 
 `OrdyCMS.Content` provides `IContentReader`, `IContentWriter`, `ISchemaReader`, and `ISchemaWriter` through `AddContentModule`. Contracts contain DTOs and JSON input values, without EF entities or HTTP types. The ASP.NET Core adapter lives in `OrdyCMS.Api/Content`; register it with `AddContentApi`, `UseContentApiLimits`, and `MapContentApi`. PostgreSQL remains the normalized append-only store; the API does not persist JSON documents.
 
-## Field definitions
+## Type builder
+
+`GET /api/content/field-types` returns the built-in scalar descriptors and DI extensions. Register implementations of `IFieldType` with a distinct kind. The descriptor lists allowed settings. The compiler validates them and supplies the scalar schema. Fields live in the parent blueprint version.
+
+| Operation | Endpoint |
+| --- | --- |
+| List types with latest and published child IDs | `GET /api/content/blueprints?kind=widget` (also `page`, `site`) |
+| Create a type | `POST /api/content/blueprints` |
+| Revise a type | `POST /api/content/blueprints/{publicId}/versions` with `baseVersion`, `expectedLatestVersion` and `blueprint` |
+| Read a specific version | `GET /api/content/models/{publicId}/versions/{version}` |
+| Publish or withdraw | `POST /api/content/models/{publicId}/activations` |
+| List sites | `GET /api/content/items?sitesOnly=true` |
+| Resolve the published revision | `GET /api/content/sites/published?domain=web.example.org` |
+
+Read the resolved tree in `designer.blueprint`. Each child rule pins the published model ID and version. The server supplies `typeCode` and `target`. The main region uses the blueprint's `children`, `min` and `max`. This list accepts pages for a site and widgets for a page. Each additional region has its own widget rules. The site gives each page a distinct path, with exactly one home page at `/`.
+
+Page and site values contain a `skeleton` array of objects with `key` and `width` (1 to 12) and a separate array for each region. Every region occurs exactly once in the skeleton. Setting `allowLayout` permits changing widths and order per instance. Each list item wraps exactly one child under its type code. Site page items also include `path`. For example, an inline widget can be reached at `/children/0/article/aside/0/poll`.
+
+In a new or edited nested object, include `makeStatic: true` together with its complete properties to create and publish a shared instance in the same transaction. Parent validation failure rolls back the new instance and publication. Use `instancePublicId` to attach an existing published instance. The owner is published independently. See `BlueprintScenarios.cs` for executable request examples.
+
+## Legacy field definitions
 
 `IFieldReader` and `IFieldWriter` use the same immutable version and publication history as schemas. The internal prefix `ordy_field_` is reserved for field definitions. The public code starts with a lowercase ASCII letter, uses lowercase letters, digits and underscores, and is limited to 117 characters. Code and kind are immutable. Settings are persisted as shared nodes and edges of the design graph.
 
@@ -176,7 +196,7 @@ For an independently versioned area create a material with the generated type, a
 
 Read the precise item revision to obtain `layout`. Revision lists are summaries. Resolve `contentValueId` and `settingsValueId` using the owning item's value batch endpoint. For a shared slot use `GET /api/content/items/{source.publicId}/revisions/{source.version}`, verify its `id` against `sourceRevisionId` and resolve that revision's values on the source item. Read slot dimensions from the immutable designer using the block and slot codes. Clients choose their rendering and responsive behavior.
 
-## Standalone widget types
+## Legacy standalone widget types
 
 `GET /api/content/widgets` returns the latest name, public ID, code, number of fields and publication state of each widget. Use `activeName` and `activeVersion` to select the published version. Embedded elements remain part of the owning schema. The field target catalog exposes a published standalone root as `{publicId}@{version}:{code}`.
 
@@ -184,7 +204,7 @@ Create a widget through `POST /api/content/models` with code `ordy_widget_{code}
 
 A condition has `source`, `value`, `field` and `effect`. The two field codes belong to the same widget. A boolean source compares against the strings `true` and `false`. A choice source matches a selected API value. Missing and hidden sources never match. At least one show rule must match when present. A matching hide rule wins. A visible field is required by its field definition or a matching require rule. The API validates the resulting values of the pinned widget revision on both full writes and partial edits. Explicitly supplied hidden values are retained.
 
-## Page types
+## Legacy page types
 
 Use `GET /api/content/pages` for the latest and published page summaries. Create a draft with `POST /api/content/pages`. The request contains `code`, `name` and an ordered `slots` array. Each slot contains a unique `code`, a `label`, the widget's `publicId`, its exact `version` as a string and a `width` of 1 to 12 columns. Up to 64 placements can share widget types while keeping independent values.
 
@@ -192,7 +212,7 @@ Use `POST /api/content/pages/{publicId}/versions` with `baseVersion`, `expectedL
 
 Read the order and dimensions from `designer.page.slots`. Each slot code is a required object property of the document. Its value is validated against the pinned widget and its own conditional fields. Renderers can choose their own layout for each device.
 
-## Site types and published sites
+## Legacy site types and published sites
 
 Use `GET /api/content/sites` to list versioned site types. Create a draft with `POST /api/content/sites` using `code`, `name` and an ordered `nodes` array. Each node has a unique `code`, a `label`, the page type's `publicId`, its exact `version` as a string, a `parent` code and a `slug`. The home page has a null parent and an empty slug. Use lowercase letters, digits and single hyphens between words for child slugs. Sibling slugs must be unique. A tree supports 1 to 64 nodes and up to 12 levels including the home page.
 
@@ -201,3 +221,17 @@ Send `baseVersion`, `expectedLatestVersion` and `site` to `POST /api/content/sit
 Each site instance is a content item. The document contains text properties `site_name` and `domain` and one required page object per node code. Page objects are direct properties even for deep paths. A route change does not require nesting all descendant content again. Use the existing item revision and activation endpoints to save and publish the instance. Publishing a domain claimed by another site returns HTTP 409.
 
 `GET /api/content/sites/{publicId}/instances` lists the latest instance headers for a site type. `GET /api/content/sites/published?domain=example.org` resolves the published content revision independently of later drafts. Use its model version ID, root value ID and content public ID to read the schema and values. An unpublished domain returns HTTP 404.
+
+## Static instances
+
+Use the same item and revision endpoints for every instance. Set `isStatic` to true or false on creation or revision. On revision, omitting it keeps the base version's flag. A flag-only revision accepts `changes: []` and reuses the same value graph. Names come from the normal content fields.
+
+`GET /api/content/models/{modelPublicId}/static?version={modelVersion}&code={typeCode}` lists compatible published instances. A model with a single document type can omit `code`. In the creation form, `includeDrafts=true` also shows the latest static drafts. Opening an entry in this list reuses its identity. The page and widget pickers use the published list only.
+
+Set a page slot or site page to `{"instancePublicId":"<instance GUID>"}` in the properties map. Send the same structure as a replacement at a path such as `/poll`, `/home` or `/home/poll`. Replace the entire position with a local object to detach.
+
+In `GET /api/content/items/{owner}/values?ids=...`, a linked value carries its stable `instancePublicId`. Its `instance` contains the live name, instance ID, published revision number and root value ID. Load the referenced values under the target ID using `GET /api/content/items/{instance.publicId}/values?ids={instance.rootValueId}` and the target schema. Revalidate cached references after publication. An unavailable target has no resolved instance and prevents publication.
+
+`GET /api/content/items/{id}/usages` returns the latest and published owners, placement codes and labels. Identical positions are combined. Published links prevent withdrawal and publication of a nonstatic target version. A draft also protects its targets against removal.
+
+`POST /api/content/items/{id}/removals` takes `expectedLatestVersion` and `expectedSequence`. A stale counter or a live reference returns HTTP 409. A successful removal returns HTTP 204, withdraws the item if necessary, and appends a removal record. Historical versions and values remain stored.

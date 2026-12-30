@@ -7,7 +7,7 @@ using OrdyCMS.Data.Entity;
 
 namespace OrdyCMS.Content;
 
-internal sealed class ContentWriter : IContentWriter
+internal sealed partial class ContentWriter : IContentWriter
 {
     private readonly IDbContextFactory<ContentDbContext> _factory;
     private readonly ContentOptions _options;
@@ -33,16 +33,11 @@ internal sealed class ContentWriter : IContentWriter
             throw new ContentRequestException(ContentError.NotFound, "The model version does not exist.");
         }
 
-        var item = new ContentItem();
-        var revision = new ContentRevision { ContentItem = item, ModelVersionId = modelId, TypeDefinitionId = typeId };
-        var builder = new ContentGraphBuilder(database, revision, 0, _options);
-        var value = await builder.BuildAsync(request.Root, typeId, 0, cancellationToken).ConfigureAwait(false);
-        var root = AddRoot(database, revision, value);
-        var layouts = new LayoutBuilder(database, builder, revision, _options);
-        var layout = await layouts.SaveAsync(request.Layout, null, cancellationToken).ConfigureAwait(false);
+        var input = await CreateNestedAsync(database, modelId, request.Root, "", cancellationToken).ConfigureAwait(false);
+        var result = await SaveNewAsync(database, modelId, typeId, input, request.IsStatic, request.Layout, cancellationToken)
+            .ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        var result = Describe(revision, item.PublicId, root.RootValueId);
-        return result with { Layout = layout };
+        return result;
     }
 
     public async Task<ContentRevisionDto> ReviseAsync(Guid publicId, CreateRevisionRequest request, CancellationToken cancellationToken)
@@ -56,7 +51,7 @@ internal sealed class ContentWriter : IContentWriter
         var itemId = await database.ContentItems.AsNoTracking().Where(item => item.PublicId == publicId)
             .Select(item => (long?)item.Id).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
             ?? throw new ContentRequestException(ContentError.NotFound, "The content item does not exist.");
-        await LockAsync(database, -itemId, cancellationToken).ConfigureAwait(false);
+        await ContentRemovalWriter.LockExistingAsync(database, itemId, cancellationToken).ConfigureAwait(false);
         var latest = await database.ContentRevisions.AsNoTracking().Where(revision => revision.ContentItemId == itemId)
             .MaxAsync(revision => (long?)revision.Version, cancellationToken).ConfigureAwait(false) ?? 0;
         if (latest != expectedLatest)
@@ -65,20 +60,39 @@ internal sealed class ContentWriter : IContentWriter
         }
         var basis = await database.ContentRoots.AsNoTracking()
             .Where(root => root.ContentRevision.ContentItemId == itemId && root.ContentRevision.Version == baseVersion)
-            .Select(root => new RevisionBasis(root.ContentRevisionId, root.ContentRevision.ModelVersionId, root.ContentRevision.TypeDefinitionId, root.RootValueId))
+            .Select(root => new RevisionBasis(
+                root.ContentRevisionId,
+                root.ContentRevision.ModelVersionId,
+                root.ContentRevision.TypeDefinitionId,
+                root.RootValueId,
+                root.ContentRevision.StaticInstance != null))
             .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
             ?? throw new ContentRequestException(ContentError.NotFound, "The base content version does not exist.");
+        if (request.Changes.Any(change => HasStatic(change.Value)))
+        {
+            var resolved = new List<ContentReplacement>();
+            foreach (var change in request.Changes)
+            {
+                var input = await CreateNestedAsync(database, basis.ModelVersionId, change.Value, change.Path, cancellationToken)
+                    .ConfigureAwait(false);
+                var replacement = change with { Value = input };
+                resolved.Add(replacement);
+            }
+            replacements = ContentReplacementTree.Create(resolved, _options);
+        }
         var revision = new ContentRevision { ContentItemId = itemId, ModelVersionId = basis.ModelVersionId, TypeDefinitionId = basis.TypeDefinitionId };
         var builder = new ContentGraphBuilder(database, revision, itemId, _options);
+        builder.Bindings.IsStatic = request.IsStatic ?? basis.IsStatic;
         var value = request.Changes.Count == 0
             ? ContentGraphValue.Existing(basis.RootValueId)
             : await builder.ReplaceAsync(basis.RootValueId, replacements, 0, cancellationToken).ConfigureAwait(false);
         var root = AddRoot(database, revision, value);
         var layouts = new LayoutBuilder(database, builder, revision, _options);
         var layout = await layouts.SaveAsync(request.Layout, basis.Id, cancellationToken).ConfigureAwait(false);
+        await InstancePublication.ValidateTargetsAsync(database, revision.Id, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         var result = Describe(revision, publicId, root.RootValueId);
-        return result with { Layout = layout };
+        return result with { Layout = layout, IsStatic = builder.Bindings.IsStatic };
     }
 
     public async Task<ActivationDto> ActivateContentAsync(Guid publicId, ActivationRequest request, CancellationToken cancellationToken)
@@ -91,7 +105,7 @@ internal sealed class ContentWriter : IContentWriter
         var itemId = await database.ContentItems.AsNoTracking().Where(item => item.PublicId == publicId)
             .Select(item => (long?)item.Id).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
             ?? throw new ContentRequestException(ContentError.NotFound, "The content item does not exist.");
-        await LockAsync(database, -itemId, cancellationToken).ConfigureAwait(false);
+        await ContentRemovalWriter.LockExistingAsync(database, itemId, cancellationToken).ConfigureAwait(false);
         var sequence = await database.ContentActivations.AsNoTracking().Where(activation => activation.ContentItemId == itemId)
             .MaxAsync(activation => (long?)activation.Sequence, cancellationToken).ConfigureAwait(false) ?? 0;
         if (sequence != expected)
@@ -106,6 +120,7 @@ internal sealed class ContentWriter : IContentWriter
         {
             await SiteValues.RequireAvailableAsync(database, itemId, targetId.Value, cancellationToken).ConfigureAwait(false);
         }
+        await InstancePublication.ValidateAsync(database, itemId, targetId, cancellationToken).ConfigureAwait(false);
         var activation = new ContentActivation { ContentItemId = itemId, ContentRevisionId = targetId };
         database.ContentActivations.Add(activation);
         await database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -192,5 +207,10 @@ internal sealed class ContentWriter : IContentWriter
         }
     }
 
-    private sealed record RevisionBasis(long Id, long ModelVersionId, long TypeDefinitionId, long RootValueId);
+    private sealed record RevisionBasis(
+        long Id,
+        long ModelVersionId,
+        long TypeDefinitionId,
+        long RootValueId,
+        bool IsStatic);
 }

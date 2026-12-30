@@ -59,7 +59,7 @@ export function ListCheck(props: Props) {
   }
   return <div className="field-stack">
     <div className="field-line">
-      <h2>Элементы <small>{rows.length}{field.max && ' из ' + field.max}</small></h2>
+      <h2>Элементы</h2>
       {!!rows.length && <button className="field-link" type="button" onClick={() => change([])}>Очистить</button>}
     </div>
     <div className="field-actions">

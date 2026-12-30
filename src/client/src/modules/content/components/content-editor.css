@@ -90,7 +90,7 @@
 }
 
 .content-kind,
-.content-field-count {
+.content-field-version {
   flex: 0 0 auto;
   color: #68766c;
   font-size: 10px;
@@ -103,7 +103,7 @@
   padding: 3px 6px;
 }
 
-.content-field-count {
+.content-field-version {
   margin-left: auto;
   padding: 0 3px;
   font-variant-numeric: tabular-nums;

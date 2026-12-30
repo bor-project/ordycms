@@ -24,7 +24,7 @@ Checks, fixed catalog seeds, and supplemental defaults belong to `Model/ContentD
 
 ## Append-only model
 
-All 33 content tables use `id bigint GENERATED ALWAYS AS IDENTITY` primary keys. Internal identifiers are `bigint`; catalog codes retain unique semantic keys. `model_definition.public_id` and `content_item.public_id` are stable external UUIDs. Identity sequences allow gaps and do not order concurrent commits or servers.
+All 36 content tables use `id bigint GENERATED ALWAYS AS IDENTITY` primary keys. Internal identifiers are `bigint`; catalog codes retain unique semantic keys. `model_definition.public_id` and `content_item.public_id` are stable external UUIDs. Identity sequences allow gaps and do not order concurrent commits or servers.
 
 Every application model table accepts INSERT only. Statement triggers reject UPDATE, DELETE, and TRUNCATE, including statements matching no rows. ContentDbContext also rejects tracked Modified and Deleted entities. Migration history in `content_migrations` is infrastructure outside this application model. Recreating owned development schemas is a DDL operation, separate from application writes.
 
@@ -36,6 +36,7 @@ Every application model table accepts INSERT only. Statement triggers reject UPD
 | Enumeration | `type_enumeration`, `enumeration_item` |
 | Primitive payloads | `literal_value`, `literal_text`, `literal_integer`, `literal_decimal`, `literal_boolean`, `literal_timestamp`, `literal_uuid`, `literal_binary` |
 | Content | `content_item`, `content_revision`, `content_activation`, `data_value`, `content_root`, `object_member`, `array_item` |
+| Instance sharing and removal | `static_instance`, `instance_reference`, `content_removal` |
 | Forms and layouts | `model_design`, `revision_layout`, `design_node`, `design_edge` |
 
 ## Schema versions
@@ -69,6 +70,14 @@ A model version can own a `model_design` root for form tabs, groups, fields, blo
 The writer computes SHA-256 fingerprints of typed primitives and ordered child fingerprints, batches missing nodes in key order and creates edges only for newly allocated parents. PostgreSQL resolves concurrent inserts through the unique fingerprint index. Reordering two blocks keeps their existing placement and payload nodes. Changed paths acquire new ancestors. A revision that edits only regular fields reuses the whole previous layout root.
 
 A placement's content and settings point to `data_value` by foreign key. These additional roots participate in deferred content validation, including reachability and property constraints. A local area takes its rules from the schema and has independent placements. A shared area has its own `content_item`, revision history, type and name. The referencing layout stores a foreign key to one exact revision of that area. The referenced revision must belong to another item on the same model version. The API derives the source public ID and version from that revision. Activation changes no stored reference.
+
+## Static instances
+
+A `static_instance` row marks one content revision as reusable. Any instance can have this marker. Its regular fields provide the visible content. The marker has no independent name.
+
+Each `instance_reference` links a slot value to a stable item. A page or site can reference a standalone widget. A site can also reference a standalone page containing its own widget references. A reference has no local object fields. The target must have a published static revision matching the exact model version projected into the slot. Both markers and links belong to the creation transaction of their owning revision. A new publication changes the resolved content at all placements while preserving referring revisions.
+
+`content_removal` records logical removal with a unique item key and transaction timestamp. The original revisions and their activation history remain in storage. Removed items cannot be selected as reference targets.
 
 ## Active version selection
 
@@ -104,7 +113,7 @@ Each primitive literal has exactly one typed payload. Supported constraints are 
 
 Run the SQL scripts under `tests` with `psql -v ON_ERROR_STOP=1` against a disposable database initialized by the current initial migration. They check primitive/composite validation, immutable model tables, schema bindings, version and activation history, shared unchanged values, and preserved historical roots. Test transactions roll back.
 
-`tests/schema-enumeration.sql` adds 16 raw SQL regressions for distinct and duplicate values of all seven scalar kinds. It covers decimal scale, timestamp offsets, UUID case, binary equality, repeated literal identifiers, and equal enumerations belonging to separate types. The content fixture also exercises layout payload reachability, pinned shared references, fixed child counts and cross-item value isolation. The five SQL scripts currently contain 234 checks.
+`tests/schema-enumeration.sql` adds raw SQL regressions for distinct and duplicate values of all seven scalar kinds. It covers decimal scale, timestamp offsets, UUID case, binary equality, repeated literal identifiers, and equal enumerations belonging to separate types. The content fixture also exercises layout payload reachability, pinned shared references, fixed child counts and cross-item value isolation. The SQL scripts cover graph integrity, version history, enumeration rules, static instance references, logical removal and deferred validation.
 
 The C# integration executables also use real commits and separate EF connections. `OrdyCMS.Content.IntegrationTests` checks saved-version insert protection, structural sharing across committed revisions, application write policy, active version selection, and competing writers. `OrdyCMS.Content.Api.IntegrationTests` checks the content HTTP contract; `OrdyCMS.Schema.Api.IntegrationTests` checks schema authoring, recursive sharing, semantic equality, rollback, concurrency, historical content, and performance fixtures. Set `ORDYCMS_TEST_CONNECTION` before running them. They leave committed fixtures and must use a disposable database.
 

@@ -16,18 +16,15 @@ export interface VersionSummary extends NamedDraft {
 export const directory = {
   site: {
     title: 'Типы сайтов', create: 'Создать тип сайта', heading: 'Новый тип сайта', settings: 'Настройки типа сайта',
-    search: 'Найти тип сайта', empty: 'Типы сайтов ещё не созданы', draft: 'Не опубликован',
-    column: 'Страницы', count: 'Страниц', level: 0, children: 'pages',
+    search: 'Найти тип сайта', empty: 'Типы сайтов ещё не созданы',
   },
   page: {
-    title: 'Страницы', create: 'Создать страницу', heading: 'Новая страница', settings: 'Настройки страницы',
-    search: 'Найти страницу', empty: 'Страницы ещё не созданы', draft: 'Не опубликована',
-    column: 'Виджеты', count: 'Виджетов', level: 1, children: 'widgets',
+    title: 'Страницы', create: 'Создать тип страницы', heading: 'Новый тип страницы', settings: 'Настройки типа страницы',
+    search: 'Найти тип страницы', empty: 'Типы страниц ещё не созданы',
   },
   widget: {
-    title: 'Виджеты', create: 'Создать виджет', heading: 'Новый виджет', settings: 'Настройки виджета',
-    search: 'Найти виджет', empty: 'Виджеты ещё не созданы', draft: 'Не опубликован',
-    column: 'Поля', count: 'Полей', level: 2, children: 'fields',
+    title: 'Виджеты', create: 'Создать тип виджета', heading: 'Новый тип виджета', settings: 'Настройки типа виджета',
+    search: 'Найти тип виджета', empty: 'Типы виджетов ещё не созданы',
   },
 }
 

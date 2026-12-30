@@ -10,7 +10,11 @@ public interface IContentReader
     Task<ContentPage<ModelVersionDto>> ListModelVersionsAsync(Guid publicId, string? before, int limit, CancellationToken cancellationToken);
     Task<ModelSchemaDto> GetModelVersionAsync(string id, CancellationToken cancellationToken);
     Task<IReadOnlyList<SharedAreaDto>> ListSharedAreasAsync(string id, CancellationToken token);
-    Task<ContentPage<ContentItemDto>> ListItemsAsync(string? after, int limit, CancellationToken cancellationToken);
+    Task<ContentPage<ContentItemDto>> ListItemsAsync(
+        string? after,
+        int limit,
+        CancellationToken cancellationToken,
+        bool sitesOnly = false);
     Task<ContentItemDto> GetItemAsync(Guid publicId, CancellationToken cancellationToken);
     Task<ContentPage<ContentRevisionDto>> ListRevisionsAsync(Guid publicId, string? before, int limit, CancellationToken cancellationToken);
     Task<ContentRevisionDto> GetRevisionAsync(Guid publicId, string version, CancellationToken cancellationToken);
@@ -80,6 +84,7 @@ public static class ContentModuleExtensions
         services.AddSchemaAuthoring();
         services.AddScoped<IContentReader, ContentReader>();
         services.AddScoped<IContentWriter, ContentWriter>();
+        services.AddScoped<IContentRemovalWriter, ContentRemovalWriter>();
         return services;
     }
 }

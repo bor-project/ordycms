@@ -34,7 +34,8 @@ public sealed record ContentItemDto(
     string? Name = null,
     string? SharedType = null,
     string? SiteName = null,
-    string? Domain = null);
+    string? Domain = null,
+    bool IsStatic = false);
 
 public sealed record ContentRevisionDto(
     string Id,
@@ -44,10 +45,34 @@ public sealed record ContentRevisionDto(
     string TypeDefinitionId,
     string RootValueId,
     DateTime CreatedAt,
-    LayoutDto? Layout = null);
+    LayoutDto? Layout = null,
+    bool IsStatic = false);
 
-public sealed record ContentValueDto(string Id, string TypeDefinitionId, LiteralDto? Literal,
-    IReadOnlyList<ObjectMemberDto> Properties, IReadOnlyList<ArrayItemDto> Items);
+public sealed record StaticInstanceDto(
+    Guid PublicId,
+    string Name,
+    string Version,
+    string RootValueId,
+    bool IsPublished);
+
+public sealed record InstanceUsageDto(
+    Guid PublicId,
+    string Version,
+    string Name,
+    string? Page,
+    string? Slot,
+    string? PageLabel,
+    string? SlotLabel,
+    bool IsPublished);
+
+public sealed record ContentValueDto(
+    string Id,
+    string TypeDefinitionId,
+    LiteralDto? Literal,
+    IReadOnlyList<ObjectMemberDto> Properties,
+    IReadOnlyList<ArrayItemDto> Items,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? InstancePublicId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StaticInstanceDto? Instance = null);
 
 public sealed record ObjectMemberDto(string PropertyDefinitionId, string Code, string ValueId);
 
@@ -56,6 +81,9 @@ public sealed record ArrayItemDto(int Position, string ValueId);
 public sealed record ContentValueInput
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool MakeStatic { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public JsonElement Value { get; init; }
 
     public IReadOnlyDictionary<string, ContentValueInput>? Properties { get; init; }
@@ -63,13 +91,17 @@ public sealed record ContentValueInput
     public IReadOnlyList<ContentValueInput>? Items { get; init; }
 
     public string? ReuseValueId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? InstancePublicId { get; init; }
 }
 
 public sealed record CreateContentRequest(
     string ModelVersionId,
     string TypeDefinitionId,
     ContentValueInput Root,
-    LayoutInput? Layout = null);
+    LayoutInput? Layout = null,
+    bool IsStatic = false);
 
 public sealed record ContentReplacement(string Path, ContentValueInput Value);
 
@@ -77,7 +109,10 @@ public sealed record CreateRevisionRequest(
     string BaseVersion,
     string ExpectedLatestVersion,
     IReadOnlyList<ContentReplacement> Changes,
-    LayoutInput? Layout = null);
+    LayoutInput? Layout = null,
+    bool? IsStatic = null);
+
+public sealed record RemoveContentRequest(string ExpectedLatestVersion, string ExpectedSequence);
 
 public sealed record ActivationRequest(string? Version, string ExpectedSequence);
 

@@ -190,6 +190,7 @@ public static partial class ContentInitialBehaviorV1
                         JOIN content.data_value child ON child.id = member.member_value_id
                         JOIN content.content_revision origin ON origin.id = child.content_revision_id
                         WHERE owner.id = ANY(v_mutable_values) AND (
+                            EXISTS (SELECT 1 FROM content.instance_reference ref WHERE ref.data_value_id = owner.id) OR
                             owner_type.value_kind_code <> 'object' OR property.owner_type_id <> owner.type_definition_id OR
                             child.type_definition_id <> property.value_type_id OR
                             NOT EXISTS (
@@ -228,10 +229,12 @@ public static partial class ContentInitialBehaviorV1
                     IF EXISTS (
                         SELECT 1 FROM content.data_value value
                         JOIN content.property_definition property ON property.owner_type_id = value.type_definition_id AND property.is_required
-                        WHERE value.id = ANY(v_mutable_values) AND NOT EXISTS (
-                            SELECT 1 FROM content.object_member member
-                            WHERE member.object_value_id = value.id AND member.property_definition_id = property.id
-                        )
+                        WHERE value.id = ANY(v_mutable_values)
+                            AND NOT EXISTS (SELECT 1 FROM content.instance_reference ref WHERE ref.data_value_id = value.id)
+                            AND NOT EXISTS (
+                                SELECT 1 FROM content.object_member member
+                                WHERE member.object_value_id = value.id AND member.property_definition_id = property.id
+                            )
                     ) THEN
                         RAISE EXCEPTION 'Required object properties must have values.' USING ERRCODE = '23514';
                     END IF;
@@ -310,6 +313,8 @@ public static partial class ContentInitialBehaviorV1
                         v_revision := NEW.id;
                     ELSIF TG_TABLE_NAME IN ('data_value', 'content_root', 'revision_layout') THEN
                         v_revision := NEW.content_revision_id;
+                    ELSIF TG_TABLE_NAME = 'instance_reference' THEN
+                        SELECT content_revision_id INTO v_revision FROM content.data_value WHERE id = NEW.data_value_id;
                     ELSIF TG_TABLE_NAME = 'object_member' THEN
                         SELECT content_revision_id INTO v_revision FROM content.data_value WHERE id = NEW.object_value_id;
                     ELSE
@@ -326,7 +331,7 @@ public static partial class ContentInitialBehaviorV1
                 END;
                 """
         };
-        foreach (var table in new[] { "content_revision", "content_root", "revision_layout", "data_value", "object_member", "array_item" })
+        foreach (var table in new[] { "content_revision", "content_root", "revision_layout", "data_value", "object_member", "array_item", "instance_reference" })
         {
             yield return SharedContentTrigger(table, table + "_validity", "check_content_revision", true);
         }

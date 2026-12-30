@@ -1,14 +1,3 @@
-.widget-conditions { container-type: inline-size; }
-.widget-condition {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) 34px;
-  gap: 12px;
-  align-items: end;
-}
-.widget-condition + .widget-condition {
-  border-top: 1px solid var(--color-border);
-  padding-top: 16px;
-}
 .widget-input, .widget-multiple { display: grid; gap: 7px; }
 .widget-multiple > div { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
 .widget-multiple legend, .widget-list legend { font-weight: 500; margin-bottom: 8px; }
@@ -16,13 +5,3 @@
 .widget-flag label { cursor: pointer; }
 .widget-samples p, .widget-samples .field-check-error { font-size: 13px; }
 .widget-list h2 { font-size: 14px; }
-
-@container (max-width: 760px) {
-  .widget-condition { grid-template-columns: 1fr 1fr 34px; }
-  .widget-condition button { grid-column: 3; grid-row: 1; }
-}
-@container (max-width: 440px) {
-  .widget-condition { grid-template-columns: 1fr 34px; gap: 9px; }
-  .widget-condition label { grid-column: 1; }
-  .widget-condition button { grid-column: 2; }
-}

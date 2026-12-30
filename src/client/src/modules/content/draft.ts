@@ -1,11 +1,13 @@
 import type {
   ContentReplacement, ContentValueDto, ContentValueInput, ConstraintDto, DraftIssue,
-  DraftNode, Id, LiteralDto, ModelSchemaDto, ScalarKind, ScalarValue, TypeSchemaDto,
+  DraftNode, Id, LiteralDto, ModelSchemaDto, ObjectDraft, ScalarKind, ScalarValue, StaticInstanceDto, TypeSchemaDto,
 } from './contracts.ts'
 import type { FieldDefinition } from './fields/contracts.ts'
+import { blueprintIndex, regionsOf } from './builder/structure.ts'
+import { validateRegions } from './builder/validate-regions.ts'
 import { sitePropertyIssue } from './components/site-metadata.ts'
 import { validateValue } from './fields/settings.ts'
-import { hasWidgetValue, widgetFieldStates } from './widgets/runtime.ts'
+import { hasWidgetValue, pageSlotAt, pageSlots, sitePageAt, widgetFieldStates } from './widgets/runtime.ts'
 import { compareExactNumbers, isExactMultiple, isInt64, isSupportedDecimal } from './numeric.ts'
 
 const maxDepth = 64
@@ -22,20 +24,36 @@ function findType(types: ReadonlyMap<Id, TypeSchemaDto>, id: Id): TypeSchemaDto 
 }
 
 function depthGuard(depth: number) {
-  if (depth > maxDepth) throw new Error('Превышена допустимая глубина материала.')
+  if (depth > maxDepth) throw new Error('Превышена допустимая глубина объекта.')
 }
 
 export function createDraft(schema: ModelSchemaDto, typeId: Id, depth = 0, field?: FieldDefinition): DraftNode {
   const types = schemaTypes(schema)
+  const index = blueprintIndex(schema)
   let count = 0
   function build(id: Id, level: number, definition?: FieldDefinition): DraftNode {
     depthGuard(level)
-    if (++count > maxNodes) throw new Error('Материал превышает допустимый размер редактора.')
+    if (++count > maxNodes) throw new Error('Объект превышает допустимый размер редактора.')
     const type = findType(types, id)
     if (type.kind === 'object') {
       const entries = type.properties.filter(property => property.isRequired || property.field?.initial)
         .map(property => [property.code, build(property.typeDefinitionId, level + 1, property.field)] as const)
-      return { typeId: id, kind: 'object', properties: Object.fromEntries(entries) }
+      const properties: Record<string, DraftNode> = Object.fromEntries(entries)
+      const blueprint = index.get(type.code)
+      const layout = properties.skeleton
+      if (blueprint && layout?.kind === 'array') {
+        const itemType = findType(types, layout.typeId).itemTypeId!
+        properties.skeleton = { ...layout, items: regionsOf(blueprint).map(region => {
+          const row = build(itemType, level + 2)
+          if (row.kind !== 'object' || row.properties.key?.kind !== 'text' || row.properties.width?.kind !== 'integer') {
+            throw new Error('В схеме отсутствует описание разметки.')
+          }
+          return { ...row, properties: {
+            key: { ...row.properties.key, value: region.code }, width: { ...row.properties.width, value: String(region.width) },
+          } }
+        }) }
+      }
+      return { typeId: id, kind: 'object', properties }
     }
     if (type.kind === 'array') {
       const items = definition?.many && definition.initial && type.itemTypeId
@@ -56,12 +74,12 @@ export function draftFromGraph(rootId: Id, values: ReadonlyMap<Id, ContentValueD
   const active = new Set<Id>()
   function build(id: Id, depth: number): DraftNode {
     depthGuard(depth)
-    if (active.has(id)) throw new Error('Обнаружена циклическая ссылка в материале.')
+    if (active.has(id)) throw new Error('Обнаружена циклическая ссылка в объекте.')
     const cached = cache.get(id)
     if (cached) return cached
-    if (cache.size + active.size >= maxNodes) throw new Error('Материал превышает допустимый размер редактора.')
+    if (cache.size + active.size >= maxNodes) throw new Error('Объект превышает допустимый размер редактора.')
     const value = values.get(id)
-    if (!value) throw new Error('Не найдена часть значений материала.')
+    if (!value) throw new Error('Не найдена часть значений объекта.')
     const type = findType(types, value.typeDefinitionId)
     active.add(id)
     const base = { typeId: type.id, sourceId: value.id }
@@ -71,10 +89,19 @@ export function draftFromGraph(rootId: Id, values: ReadonlyMap<Id, ContentValueD
     return result
 
     function makeNode(): DraftNode {
+      if (value!.instancePublicId || value!.instance) {
+        const publicId = value!.instancePublicId
+        const published = value!.instance ?? null
+        if (!publicId || (published && published.publicId !== publicId) || type.kind !== 'object'
+          || value!.properties.length || value!.items.length || value!.literal) {
+          throw new Error('Ссылка на статический экземпляр повреждена. Откройте другую версию объекта.')
+        }
+        return { ...base, kind: 'object', properties: {}, instanceRef: { publicId, published } }
+      }
       if (type.kind === 'object') {
         const properties = value!.properties.map(member => {
           const property = type.properties.find(definition => definition.id === member.propertyDefinitionId && definition.code === member.code)
-          if (!property) throw new Error('Свойство материала отсутствует в выбранной схеме.')
+          if (!property) throw new Error('Свойство объекта отсутствует в выбранной схеме.')
           const child = build(member.valueId, depth + 1)
           if (child.typeId !== property.typeDefinitionId) throw new Error('Тип свойства не соответствует схеме.')
           return [member.code, child] as const
@@ -102,15 +129,15 @@ function inspectGraph(rootId: Id, values: ReadonlyMap<Id, ContentValueDto>, type
   const active = new Set<Id>()
   function inspect(id: Id, depth: number): { occurrences: number; height: number } {
     depthGuard(depth)
-    if (active.has(id)) throw new Error('Обнаружена циклическая ссылка в материале.')
+    if (active.has(id)) throw new Error('Обнаружена циклическая ссылка в объекте.')
     const cached = memo.get(id)
     if (cached) {
       depthGuard(depth + cached.height)
       return cached
     }
-    if (memo.size + active.size >= maxNodes) throw new Error('Материал превышает допустимый размер редактора.')
+    if (memo.size + active.size >= maxNodes) throw new Error('Объект превышает допустимый размер редактора.')
     const value = values.get(id)
-    if (!value) throw new Error('Не найдена часть значений материала.')
+    if (!value) throw new Error('Не найдена часть значений объекта.')
     const type = findType(types, value.typeDefinitionId)
     const children = type.kind === 'object' ? value.properties.map(member => member.valueId)
       : type.kind === 'array' ? value.items.map(item => item.valueId) : []
@@ -123,7 +150,7 @@ function inspectGraph(rootId: Id, values: ReadonlyMap<Id, ContentValueDto>, type
       height = Math.max(height, branch.height + 1)
     }
     active.delete(id)
-    if (occurrences > maxNodes) throw new Error('Материал превышает допустимый размер редактора.')
+    if (occurrences > maxNodes) throw new Error('Объект превышает допустимый размер редактора.')
     depthGuard(depth + height)
     const result = { occurrences, height }
     memo.set(id, result)
@@ -134,6 +161,19 @@ function inspectGraph(rootId: Id, values: ReadonlyMap<Id, ContentValueDto>, type
 
 export function withDraftChanges<T extends DraftNode>(previous: T, next: T): T {
   return { ...next, sourceId: previous.sourceId, origin: previous.origin ?? previous }
+}
+
+export function linkInstance(node: ObjectDraft, published: StaticInstanceDto): ObjectDraft {
+  const local = node.instanceRef ? node.instanceRef.local : node
+  return withDraftChanges(node, {
+    typeId: node.typeId, kind: 'object', properties: {},
+    instanceRef: { publicId: published.publicId, published, local },
+  })
+}
+
+export function unlinkInstance(node: ObjectDraft, schema: ModelSchemaDto, depth: number): DraftNode {
+  if (!node.instanceRef) return node
+  return node.instanceRef.local ?? withDraftChanges(node, createDraft(schema, node.typeId, depth))
 }
 
 function timestampKey(value: string): bigint | null {
@@ -183,6 +223,8 @@ export function draftEquals(a: DraftNode, b: DraftNode): boolean {
   if (a === b) return true
   if (a.typeId !== b.typeId || a.kind !== b.kind) return false
   if (a.kind === 'object' && b.kind === 'object') {
+    if (!!a.makeStatic !== !!b.makeStatic) return false
+    if (a.instanceRef || b.instanceRef) return a.instanceRef?.publicId === b.instanceRef?.publicId
     const keys = Object.keys(a.properties)
     return keys.length === Object.keys(b.properties).length
       && keys.every(key => Object.hasOwn(b.properties, key) && draftEquals(a.properties[key], b.properties[key]))
@@ -197,9 +239,19 @@ function canReuse(node: DraftNode): boolean {
 }
 
 export function toValueInput(draft: DraftNode): ContentValueInput {
-  if (canReuse(draft)) return { reuseValueId: draft.sourceId }
-  if (draft.kind === 'object') return { properties: Object.fromEntries(Object.entries(draft.properties).map(([key, value]) => [key, toValueInput(value)])) }
-  if (draft.kind === 'array') return { items: draft.items.map(toValueInput) }
+  return serialize(draft, true)
+}
+
+function serialize(draft: DraftNode, reuse: boolean): ContentValueInput {
+  if (draft.kind === 'object' && draft.makeStatic) reuse = false
+  if (reuse && canReuse(draft)) return { reuseValueId: draft.sourceId }
+  if (draft.kind === 'object') {
+    if (draft.instanceRef) return { instancePublicId: draft.instanceRef.publicId }
+    const properties = Object.fromEntries(Object.entries(draft.properties)
+      .map(([key, value]) => [key, serialize(value, reuse)]))
+    return draft.makeStatic ? { properties, makeStatic: true } : { properties }
+  }
+  if (draft.kind === 'array') return { items: draft.items.map(item => serialize(item, reuse)) }
   return { value: draft.value }
 }
 
@@ -211,7 +263,11 @@ export function getReplacements(original: DraftNode, draft: DraftNode): ContentR
   const replacements: ContentReplacement[] = []
   function compare(before: DraftNode, after: DraftNode, path: string[]) {
     if (draftEquals(before, after)) return
-    if (before.typeId === after.typeId && before.kind === 'object' && after.kind === 'object') {
+    if (after.kind === 'object' && after.makeStatic) {
+      replacements.push({ path: pointer(path), value: toValueInput(after) })
+      return
+    }
+    if (before.typeId === after.typeId && before.kind === 'object' && after.kind === 'object' && !before.instanceRef && !after.instanceRef) {
       const beforeKeys = Object.keys(before.properties)
       const afterKeys = Object.keys(after.properties)
       if (beforeKeys.length === afterKeys.length && beforeKeys.every(key => Object.hasOwn(after.properties, key))) {
@@ -240,6 +296,7 @@ function literalEqual(kind: ScalarKind, value: ScalarValue, literal: LiteralDto)
 
 export function validateDraft(draft: DraftNode, schema: ModelSchemaDto): DraftIssue[] {
   const types = schemaTypes(schema)
+  const index = blueprintIndex(schema)
   const issues: DraftIssue[] = []
   let visited = 0
   function add(path: string[], message: string) { issues.push({ path: pointer(path), message }) }
@@ -265,10 +322,21 @@ export function validateDraft(draft: DraftNode, schema: ModelSchemaDto): DraftIs
     }
   }
   function visit(node: DraftNode, expectedType: Id, path: string[], depth: number, field?: FieldDefinition, recheck = false) {
-    if (depth > maxDepth || ++visited > maxNodes) { add(path, 'Превышен допустимый размер материала.'); return }
+    if (depth > maxDepth || ++visited > maxNodes) { add(path, 'Превышен допустимый размер объекта.'); return }
     const type = types.get(expectedType)
     if (!type || node.typeId !== expectedType || node.kind !== type.kind) { add(path, 'Тип значения не соответствует схеме.'); return }
-    if (!recheck && canReuse(node)) return
+    if (node.kind === 'object' && node.instanceRef) {
+      if (!index.has(type.code) && !pageSlotAt(schema, type, path) && !sitePageAt(schema, type, path)) {
+        add(path, 'Для этого поля нельзя выбрать статический экземпляр.')
+      } else if (!node.instanceRef.published?.isPublished) {
+        add(path, 'Экземпляр не опубликован. Выберите другой или отвяжите его.')
+      }
+      return
+    }
+    const blueprint = index.get(type.code)
+    if (blueprint && node.kind === 'object') validateRegions(blueprint, node, path, add)
+    const containsSlots = !!blueprint || (depth === 0 && schema.designer?.site) || pageSlots(schema, type, path)
+    if (!recheck && !containsSlots && canReuse(node)) return
     if (node.kind === 'object') {
       const states = widgetFieldStates(schema, type, node, path)
       const definitions = new Map(type.properties.map(property => [property.code, property]))
@@ -281,7 +349,7 @@ export function validateDraft(draft: DraftNode, schema: ModelSchemaDto): DraftIs
       for (const [code, child] of Object.entries(node.properties)) {
         const property = definitions.get(code)
         if (!property) { add([...path, code], 'Свойство отсутствует в схеме.'); continue }
-        if (depth === 0 && schema.designer?.site?.code === type.code && child.kind === 'text') {
+        if (depth === 0 && (schema.designer?.site?.code === type.code || blueprint?.kind === 'site') && child.kind === 'text') {
           const message = sitePropertyIssue(code, String(child.value))
           if (message) {
             add([code], message)

@@ -8,6 +8,28 @@ public static class SchemaEndpoints
     public static void MapSchemaAuthoringApi(this RouteGroupBuilder group)
     {
         group.MapFieldApi();
+        group.MapGet("/field-types", (IFieldTypeCatalog catalog) => Results.Ok(catalog.Types));
+        group.MapGet("/blueprints", async (string kind, IBlueprintReader reader, CancellationToken token) =>
+        {
+            var types = await reader.ListAsync(kind, token).ConfigureAwait(false);
+            return Results.Ok(types);
+        });
+        group.MapPost("/blueprints", async (Blueprint blueprint, IBlueprintWriter writer, CancellationToken token) =>
+        {
+            var schema = await writer.CreateBlueprintAsync(blueprint, token).ConfigureAwait(false);
+            var location = Location(schema);
+            return Results.Created(location, schema);
+        });
+        group.MapPost("/blueprints/{publicId:guid}/versions", async (
+            Guid publicId,
+            CreateBlueprintVersionRequest request,
+            IBlueprintWriter writer,
+            CancellationToken token) =>
+        {
+            var schema = await writer.ReviseBlueprintAsync(publicId, request, token).ConfigureAwait(false);
+            var location = Location(schema);
+            return Results.Created(location, schema);
+        });
         group.MapGet("/pages", async (IPageReader reader, CancellationToken token) =>
         {
             var pages = await reader.ListAsync(token).ConfigureAwait(false);
@@ -59,6 +81,26 @@ public static class SchemaEndpoints
         {
             var revision = await reader.PublishedAsync(domain, token).ConfigureAwait(false);
             return Results.Ok(revision);
+        });
+        group.MapGet("/models/{publicId:guid}/static", async (
+            Guid publicId,
+            string version,
+            string? code,
+            bool? includeDrafts,
+            IStaticInstanceReader reader,
+            CancellationToken token) =>
+        {
+            var drafts = includeDrafts == true;
+            var choices = await reader.ListAsync(publicId, version, code, drafts, token).ConfigureAwait(false);
+            return Results.Ok(choices);
+        });
+        group.MapGet("/items/{publicId:guid}/usages", async (
+            Guid publicId,
+            IStaticInstanceReader reader,
+            CancellationToken token) =>
+        {
+            var usages = await reader.UsagesAsync(publicId, token).ConfigureAwait(false);
+            return Results.Ok(usages);
         });
         group.MapGet("/widgets", async (IWidgetReader reader, CancellationToken token) =>
         {

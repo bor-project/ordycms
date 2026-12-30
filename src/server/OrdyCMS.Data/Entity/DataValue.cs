@@ -23,6 +23,8 @@ public partial class DataValue
 
     public virtual ICollection<DesignNode> DesignNodes { get; set; } = new List<DesignNode>();
 
+    public virtual InstanceReference? InstanceReference { get; set; }
+
     public virtual LiteralValue? LiteralValue { get; set; }
 
     public virtual ICollection<ObjectMember> ObjectMemberMemberValues { get; set; } = new List<ObjectMember>();

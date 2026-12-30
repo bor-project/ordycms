@@ -7,6 +7,7 @@ import { siteTree } from '../site-builder/model.ts'
 
 interface SiteFieldsProps {
   site: SiteDefinition
+  initialPage?: string
   value: ObjectDraft
   disabled: boolean
   issues: readonly DraftIssue[]
@@ -41,9 +42,9 @@ function SiteInput({ code, value, disabled, issues, change }: Pick<SiteFieldsPro
   </div>
 }
 
-export function SiteFields({ site, value, disabled, issues, change, renderPage }: SiteFieldsProps) {
+export function SiteFields({ site, initialPage, value, disabled, issues, change, renderPage }: SiteFieldsProps) {
   const tree = useMemo(() => siteTree(site.nodes), [site.nodes])
-  const [selected, setSelected] = useState('')
+  const [selected, setSelected] = useState(initialPage ?? '')
   const current = tree.find(row => row.node.code === selected) ?? tree[0]
   const problemCounts = new Map<string, number>()
   for (const issue of issues) {
@@ -61,7 +62,7 @@ export function SiteFields({ site, value, disabled, issues, change, renderPage }
     </div>
     <div className="content-site-pages">
       <nav className="content-site-nav" aria-label="Страницы сайта">
-        <h3>Страницы <small>{tree.length}</small></h3>
+        <h3>Страницы</h3>
         <ol>
           {tree.map(({ node, path, depth }) => {
             const count = problemCounts.get(node.code)
@@ -75,7 +76,8 @@ export function SiteFields({ site, value, disabled, issues, change, renderPage }
           })}
         </ol>
       </nav>
-      <section className="content-site-page" aria-label={current.node.label}>
+      <section className="content-site-page" aria-label={current.node.label}
+        data-content-path={'/' + current.node.code} tabIndex={-1}>
         <header>
           <h3>{current.node.label} <small>v{current.node.version}</small></h3>
           <code>{host}{current.path}</code>

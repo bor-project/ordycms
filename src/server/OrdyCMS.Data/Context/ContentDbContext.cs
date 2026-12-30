@@ -27,6 +27,8 @@ public partial class ContentDbContext : DbContext
 
     public virtual DbSet<ContentItem> ContentItems { get; set; }
 
+    public virtual DbSet<ContentRemoval> ContentRemovals { get; set; }
+
     public virtual DbSet<ContentRevision> ContentRevisions { get; set; }
 
     public virtual DbSet<ContentRoot> ContentRoots { get; set; }
@@ -38,6 +40,8 @@ public partial class ContentDbContext : DbContext
     public virtual DbSet<DesignNode> DesignNodes { get; set; }
 
     public virtual DbSet<EnumerationItem> EnumerationItems { get; set; }
+
+    public virtual DbSet<InstanceReference> InstanceReferences { get; set; }
 
     public virtual DbSet<LiteralBinary> LiteralBinaries { get; set; }
 
@@ -72,6 +76,8 @@ public partial class ContentDbContext : DbContext
     public virtual DbSet<PropertyDefinition> PropertyDefinitions { get; set; }
 
     public virtual DbSet<RevisionLayout> RevisionLayouts { get; set; }
+
+    public virtual DbSet<StaticInstance> StaticInstances { get; set; }
 
     public virtual DbSet<TypeConstraint> TypeConstraints { get; set; }
 
@@ -242,6 +248,28 @@ public partial class ContentDbContext : DbContext
             entity.Property(e => e.PublicId)
                 .HasDefaultValueSql("gen_random_uuid()")
                 .HasColumnName("public_id");
+        });
+
+        modelBuilder.Entity<ContentRemoval>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("content_removal_pkey");
+
+            entity.ToTable("content_removal", "content");
+
+            entity.HasIndex(e => e.ContentItemId, "content_removal_item_idx").IsUnique();
+
+            entity.Property(e => e.Id)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("id");
+            entity.Property(e => e.ContentItemId).HasColumnName("content_item_id");
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("transaction_timestamp()")
+                .HasColumnName("created_at");
+
+            entity.HasOne(d => d.ContentItem).WithOne(p => p.ContentRemoval)
+                .HasForeignKey<ContentRemoval>(d => d.ContentItemId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("content_removal_content_item_id_fkey");
         });
 
         modelBuilder.Entity<ContentRevision>(entity =>
@@ -438,6 +466,33 @@ public partial class ContentDbContext : DbContext
                 .HasPrincipalKey(p => p.TypeDefinitionId)
                 .HasForeignKey(d => d.TypeDefinitionId)
                 .HasConstraintName("enumeration_item_type_definition_id_fkey");
+        });
+
+        modelBuilder.Entity<InstanceReference>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("instance_reference_pkey");
+
+            entity.ToTable("instance_reference", "content");
+
+            entity.HasIndex(e => e.TargetContentItemId, "instance_reference_target_idx");
+
+            entity.HasIndex(e => e.DataValueId, "instance_reference_value_idx").IsUnique();
+
+            entity.Property(e => e.Id)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("id");
+            entity.Property(e => e.DataValueId).HasColumnName("data_value_id");
+            entity.Property(e => e.TargetContentItemId).HasColumnName("target_content_item_id");
+
+            entity.HasOne(d => d.DataValue).WithOne(p => p.InstanceReference)
+                .HasForeignKey<InstanceReference>(d => d.DataValueId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("instance_reference_data_value_id_fkey");
+
+            entity.HasOne(d => d.TargetContentItem).WithMany(p => p.InstanceReferences)
+                .HasForeignKey(d => d.TargetContentItemId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("instance_reference_target_content_item_id_fkey");
         });
 
         modelBuilder.Entity<LiteralBinary>(entity =>
@@ -856,6 +911,25 @@ public partial class ContentDbContext : DbContext
                 .HasForeignKey(d => d.RootNodeId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("revision_layout_root_node_id_fkey");
+        });
+
+        modelBuilder.Entity<StaticInstance>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("static_instance_pkey");
+
+            entity.ToTable("static_instance", "content");
+
+            entity.HasIndex(e => e.ContentRevisionId, "static_instance_revision_idx").IsUnique();
+
+            entity.Property(e => e.Id)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("id");
+            entity.Property(e => e.ContentRevisionId).HasColumnName("content_revision_id");
+
+            entity.HasOne(d => d.ContentRevision).WithOne(p => p.StaticInstance)
+                .HasForeignKey<StaticInstance>(d => d.ContentRevisionId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("static_instance_content_revision_id_fkey");
         });
 
         modelBuilder.Entity<TypeConstraint>(entity =>

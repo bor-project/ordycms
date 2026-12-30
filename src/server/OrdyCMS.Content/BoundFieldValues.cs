@@ -15,9 +15,14 @@ internal static class BoundFieldValues
         ContentOptions options,
         CancellationToken token)
     {
-        if (designer.Site is not null)
+        if (designer.Site is not null || designer.Blueprint?.Kind == "site")
         {
             await SiteValues.ValidateAsync(database, revision.Id, token).ConfigureAwait(false);
+        }
+        if (designer.Blueprint is { } blueprint)
+        {
+            await BlueprintValues.ValidateAsync(database, revision.Id, blueprint, token).ConfigureAwait(false);
+            return;
         }
         var definitions = await FieldBindings.ResolveAsync(database, designer, token).ConfigureAwait(false);
         if (definitions.Count == 0)

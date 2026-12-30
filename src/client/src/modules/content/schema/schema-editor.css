@@ -4,7 +4,6 @@
 .schema-editor h3 { font-size: 15px; }
 .schema-editor h4 { font-size: 12px; }
 .schema-editor h5 { font-size: 11px; color: #63776a; }
-.schema-editor h3 > span, .schema-editor h4 > span { display: inline-block; margin-left: 5px; color: #849389; font-size: 11px; font-weight: 400; }
 .schema-button { min-height: 34px; border: 1px solid #dce4dd; border-radius: 7px; background: #fff; padding: 7px 10px; color: #3a5545; font: inherit; font-size: 11px; font-weight: 550; }
 .schema-button:hover:not(:disabled) { border-color: #a9bdb0; background: #f2f6f2; }
 .schema-button:disabled, .schema-remove:disabled { opacity: .45; }

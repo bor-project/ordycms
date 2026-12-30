@@ -21,14 +21,14 @@ interface EditorProps<T> {
   basis: T
   tabs: string[][]
   validate: (draft: T) => string
-  checkConditions?: (draft: T) => string
   persist: (draft: T, expected: string) => Promise<ModelSchemaDto>
-  usages: (address: string) => ReactNode
+  usages?: (address: string) => ReactNode
+  composition?: (state: { draft: T; change: (draft: T) => void; address: string; focus: string; actions: ReactNode }) => ReactNode
   children: (state: { tab: string; draft: T; change: (draft: T) => void; address: string; focus: string }) => ReactNode
 }
 
 export function VersionEditor<T extends NamedDraft>({ kind, row, version, basis, tabs, validate,
-  checkConditions, persist, usages, children }: EditorProps<T>) {
+  persist, usages, composition, children }: EditorProps<T>) {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const client = useQueryClient()
@@ -39,15 +39,17 @@ export function VersionEditor<T extends NamedDraft>({ kind, row, version, basis,
   const [session, setSession] = useState<Session<T>>(() => client.getQueryData<Session<T>>(draftKey)
     ?? { draft: basis, expected: row?.latestVersion ?? '' })
   const { draft, expected } = session
+  const [revision, reset] = useState(0)
   const [attempted, setAttempted] = useState(false)
   const [notice, setNotice] = useState('')
   const labels = directory[kind]
-  const visibleTabs = row ? [...tabs, ['usage', 'Где используется'], ['versions', 'Версии']] : tabs
+  const visibleTabs = [...tabs]
+  if (row && usages) visibleTabs.push(['usage', 'Где используется'])
+  if (row) visibleTabs.push(['versions', 'Версии'])
   const tab = visibleTabs.find(([key]) => params.get('tab') === key)?.[0] ?? tabs[0][0]
   const dirty = JSON.stringify(draft) !== JSON.stringify(basis)
   const stale = dirty && row && row.latestVersion !== expected
   const problem = validate(draft)
-  const invalidCondition = checkConditions?.(draft)
   const address = typeAddress(kind, {}) + '?' + params
 
   function select(key: string) {
@@ -72,8 +74,6 @@ export function VersionEditor<T extends NamedDraft>({ kind, row, version, basis,
   function invalidate(publicId: string) {
     void client.invalidateQueries({ queryKey: ['content', 'model-versions', publicId] })
     void client.invalidateQueries({ queryKey: ['schemas', 'model', publicId] })
-    void client.invalidateQueries({ queryKey: ['field-usages'] })
-    void client.invalidateQueries({ queryKey: ['field-targets'] })
     return client.invalidateQueries({ queryKey: [kind + 's'] })
   }
 
@@ -81,7 +81,9 @@ export function VersionEditor<T extends NamedDraft>({ kind, row, version, basis,
     mutationFn: () => persist(draft, expected),
     onError: () => {
       void invalidate(id)
-      void client.invalidateQueries({ queryKey: [labels.children] })
+      void client.invalidateQueries({ queryKey: ['field-types'] })
+      if (kind !== 'widget') void client.invalidateQueries({ queryKey: ['widgets', 'blueprints'] })
+      if (kind === 'site') void client.invalidateQueries({ queryKey: ['pages', 'blueprints'] })
     },
     onSuccess: async schema => {
       client.removeQueries({ queryKey: draftKey })
@@ -109,14 +111,30 @@ export function VersionEditor<T extends NamedDraft>({ kind, row, version, basis,
   function submit() {
     setAttempted(true)
     if (problem) select(tabs[0][0])
-    else if (invalidCondition) select('conditions')
     else if (!busy && !stale) save.mutate()
   }
+
+  const custom = tab === 'composition' && composition
+  const focus = params.get('focus') ?? ''
+  const actions = <>
+    {attempted && tab === tabs[0][0] && problem && <p role="alert">{problem}</p>}
+    {stale ? <p role="alert">Есть новая версия. Сверьте изменения перед сохранением.{' '}
+      <button type="button" onClick={() => open(row.latestVersion)}>Открыть последнюю</button></p>
+      : save.isError && <p role="alert">{!row && isContentConflict(save.error)
+        ? 'Код API уже занят. Выберите другой код.' : contentErrorMessage(save.error)}</p>}
+    <footer className="field-line">
+      <button type="button" className="field-button" disabled={!dirty || busy}
+        onClick={() => { change(basis); setAttempted(false); reset(value => value + 1) }}>Сбросить</button>
+      <button type="button" className="field-button primary" onClick={submit}
+        disabled={busy || !!stale || (!!row && !dirty)}>
+        {save.isPending ? 'Сохранение…' : row ? 'Сохранить версию' : labels.create}
+      </button>
+    </footer>
+  </>
 
   return <section className="fields widgets">
     <div className="field-actions">
       {back?.startsWith('/site-types?') && <Link className="field-link" to={back}>‹ К типу сайта</Link>}
-      {back?.startsWith('/fields?') && <Link className="field-link" to={back}>‹ Где используется</Link>}
       {back?.startsWith('/widgets?') && <Link className="field-link" to={back}>‹ К виджету</Link>}
       {back?.startsWith('/pages?') && <Link className="field-link" to={back}>‹ К странице</Link>}
       <Link className="field-link" to={typeAddress(kind, { q: search })}>‹ {labels.title}</Link>
@@ -138,24 +156,12 @@ export function VersionEditor<T extends NamedDraft>({ kind, row, version, basis,
     {notice && <p role="status" className="field-success">{notice}</p>}
     {publish.isError && <p role="alert">{contentErrorMessage(publish.error)}</p>}
     {tab === 'versions' && row ? <VersionHistory row={row} version={version} disabled={busy} open={open} />
-      : tab === 'usage' && row ? usages(address)
+      : tab === 'usage' && row && usages ? usages(address)
         : <div className="field-card widget-editor">
-          <fieldset className="field-stack" disabled={busy}>
-            {children({ tab, draft, change, address, focus: params.get('focus') ?? '' })}
+          <fieldset key={revision} className="field-stack" disabled={busy}>
+            {custom ? custom({ draft, change, address, focus, actions }) : children({ tab, draft, change, address, focus })}
           </fieldset>
-          {attempted && tab === tabs[0][0] && problem && <p role="alert">{problem}</p>}
-          {stale ? <p role="alert">Есть новая версия. Сверьте изменения перед сохранением.{' '}
-            <button type="button" onClick={() => open(row.latestVersion)}>Открыть последнюю</button></p>
-            : save.isError && <p role="alert">{!row && isContentConflict(save.error)
-              ? 'Код API уже занят. Выберите другой код.' : contentErrorMessage(save.error)}</p>}
-          <footer className="field-line">
-            <button type="button" className="field-button" disabled={!dirty || busy}
-              onClick={() => { change(basis); setAttempted(false) }}>Сбросить</button>
-            <button type="button" className="field-button primary" onClick={submit}
-              disabled={busy || !!stale || (!!row && !dirty)}>
-              {save.isPending ? 'Сохранение…' : row ? 'Сохранить версию' : labels.create}
-            </button>
-          </footer>
+          {!custom && actions}
         </div>}
   </section>
 }

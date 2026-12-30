@@ -24,6 +24,7 @@ internal sealed class ContentGraphBuilder
     private readonly Dictionary<long, long> _arrayTypes = [];
     private readonly Dictionary<long, IReadOnlyDictionary<string, SchemaProperty>> _properties = [];
     private readonly Dictionary<long, ExistingNode> _existing = [];
+    internal InstanceBindings Bindings { get; } = new();
     private int _visited;
 
     /// <summary>
@@ -41,11 +42,22 @@ internal sealed class ContentGraphBuilder
     {
         cancellationToken.ThrowIfCancellationRequested();
         Visit(depth);
-        if (input is null)
+        if (input is null || input.MakeStatic)
         {
             throw Invalid("A content value is required.");
         }
         var type = await TypeAsync(typeId, cancellationToken).ConfigureAwait(false);
+        if (input.InstancePublicId is { } publicId)
+        {
+            if (type.Kind != "object" || depth is not (1 or 2 or 3 or 6) || input.Value.ValueKind != JsonValueKind.Undefined
+                || input.Properties is not null || input.Items is not null || input.ReuseValueId is not null)
+            {
+                throw Invalid("Выберите статический экземпляр или заполните поля.");
+            }
+            var reference = NewNode(typeId);
+            Bindings.Bind(reference, type.Code, publicId);
+            return ContentGraphValue.Created(reference);
+        }
         if (input.ReuseValueId is not null)
         {
             if (input.Value.ValueKind != JsonValueKind.Undefined || input.Properties is not null || input.Items is not null)
@@ -234,7 +246,7 @@ internal sealed class ContentGraphBuilder
         }
         var type = await _database.ModelTypes.AsNoTracking()
             .Where(membership => membership.ModelVersionId == _revision.ModelVersionId && membership.TypeDefinitionId == id)
-            .Select(membership => new SchemaType(id, membership.TypeDefinition.ValueKindCode))
+            .Select(membership => new SchemaType(membership.TypeDefinition.Code, membership.TypeDefinition.ValueKindCode))
             .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
             ?? throw Invalid("The type does not belong to the selected model version.");
         _types.Add(id, type);
@@ -301,7 +313,7 @@ internal sealed class ContentGraphBuilder
 
     private static ContentRequestException Invalid(string message) => new(ContentError.InvalidRequest, message);
 
-    private sealed record SchemaType(long Id, string Kind);
+    private sealed record SchemaType(string Code, string Kind);
 
     private sealed record SchemaProperty(long Id, string Code, long TypeId, bool IsRequired);
 

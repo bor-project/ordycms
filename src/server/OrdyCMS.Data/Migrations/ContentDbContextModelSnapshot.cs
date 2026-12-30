@@ -16,7 +16,7 @@ partial class ContentDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261229085403_InitialContent";
+    public override string LastMigrationId => "20261230084951_InitialContent";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -343,6 +343,34 @@ partial class ContentDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("content_item", "content");
             });
 
+        modelBuilder.Entity("OrdyCMS.Data.Entity.ContentRemoval", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint")
+                    .HasColumnName("id");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(id);
+
+                b.Property<long>("ContentItemId")
+                    .HasColumnType("bigint")
+                    .HasColumnName("content_item_id");
+
+                b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at")
+                    .HasDefaultValueSql("transaction_timestamp()");
+
+                b.HasKey("Id")
+                    .HasName("content_removal_pkey");
+
+                b.HasIndex(new[] { "ContentItemId" }, "content_removal_item_idx")
+                    .IsUnique();
+
+                b.ToTable("content_removal", "content");
+            });
+
         modelBuilder.Entity("OrdyCMS.Data.Entity.ContentRevision", b =>
             {
                 var id = b.Property<long>("Id")
@@ -610,6 +638,34 @@ partial class ContentDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("enumeration_item_position_check", "position >= 0");
                     });
+            });
+
+        modelBuilder.Entity("OrdyCMS.Data.Entity.InstanceReference", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint")
+                    .HasColumnName("id");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(id);
+
+                b.Property<long>("DataValueId")
+                    .HasColumnType("bigint")
+                    .HasColumnName("data_value_id");
+
+                b.Property<long>("TargetContentItemId")
+                    .HasColumnType("bigint")
+                    .HasColumnName("target_content_item_id");
+
+                b.HasKey("Id")
+                    .HasName("instance_reference_pkey");
+
+                b.HasIndex(new[] { "TargetContentItemId" }, "instance_reference_target_idx");
+
+                b.HasIndex(new[] { "DataValueId" }, "instance_reference_value_idx")
+                    .IsUnique();
+
+                b.ToTable("instance_reference", "content");
             });
 
         modelBuilder.Entity("OrdyCMS.Data.Entity.LiteralBinary", b =>
@@ -1166,6 +1222,28 @@ partial class ContentDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("OrdyCMS.Data.Entity.StaticInstance", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint")
+                    .HasColumnName("id");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(id);
+
+                b.Property<long>("ContentRevisionId")
+                    .HasColumnType("bigint")
+                    .HasColumnName("content_revision_id");
+
+                b.HasKey("Id")
+                    .HasName("static_instance_pkey");
+
+                b.HasIndex(new[] { "ContentRevisionId" }, "static_instance_revision_idx")
+                    .IsUnique();
+
+                b.ToTable("static_instance", "content");
+            });
+
         modelBuilder.Entity("OrdyCMS.Data.Entity.TypeConstraint", b =>
             {
                 var id = b.Property<long>("Id")
@@ -1441,6 +1519,17 @@ partial class ContentDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("ContentRevision");
             });
 
+        modelBuilder.Entity("OrdyCMS.Data.Entity.ContentRemoval", b =>
+            {
+                b.HasOne("OrdyCMS.Data.Entity.ContentItem", "ContentItem")
+                    .WithOne("ContentRemoval")
+                    .HasForeignKey("OrdyCMS.Data.Entity.ContentRemoval", "ContentItemId")
+                    .IsRequired()
+                    .HasConstraintName("content_removal_content_item_id_fkey");
+
+                b.Navigation("ContentItem");
+            });
+
         modelBuilder.Entity("OrdyCMS.Data.Entity.ContentRevision", b =>
             {
                 b.HasOne("OrdyCMS.Data.Entity.ContentItem", "ContentItem")
@@ -1571,6 +1660,25 @@ partial class ContentDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("LiteralValue");
 
                 b.Navigation("TypeDefinition");
+            });
+
+        modelBuilder.Entity("OrdyCMS.Data.Entity.InstanceReference", b =>
+            {
+                b.HasOne("OrdyCMS.Data.Entity.DataValue", "DataValue")
+                    .WithOne("InstanceReference")
+                    .HasForeignKey("OrdyCMS.Data.Entity.InstanceReference", "DataValueId")
+                    .IsRequired()
+                    .HasConstraintName("instance_reference_data_value_id_fkey");
+
+                b.HasOne("OrdyCMS.Data.Entity.ContentItem", "TargetContentItem")
+                    .WithMany("InstanceReferences")
+                    .HasForeignKey("TargetContentItemId")
+                    .IsRequired()
+                    .HasConstraintName("instance_reference_target_content_item_id_fkey");
+
+                b.Navigation("DataValue");
+
+                b.Navigation("TargetContentItem");
             });
 
         modelBuilder.Entity("OrdyCMS.Data.Entity.LiteralBinary", b =>
@@ -1837,6 +1945,17 @@ partial class ContentDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("RootNode");
             });
 
+        modelBuilder.Entity("OrdyCMS.Data.Entity.StaticInstance", b =>
+            {
+                b.HasOne("OrdyCMS.Data.Entity.ContentRevision", "ContentRevision")
+                    .WithOne("StaticInstance")
+                    .HasForeignKey("OrdyCMS.Data.Entity.StaticInstance", "ContentRevisionId")
+                    .IsRequired()
+                    .HasConstraintName("static_instance_content_revision_id_fkey");
+
+                b.Navigation("ContentRevision");
+            });
+
         modelBuilder.Entity("OrdyCMS.Data.Entity.TypeConstraint", b =>
             {
                 b.HasOne("OrdyCMS.Data.Entity.LiteralValue", "ArgumentValue")
@@ -1912,7 +2031,11 @@ partial class ContentDbContextModelSnapshot : ModelSnapshot
             {
                 b.Navigation("ContentActivations");
 
+                b.Navigation("ContentRemoval");
+
                 b.Navigation("ContentRevisions");
+
+                b.Navigation("InstanceReferences");
             });
 
         modelBuilder.Entity("OrdyCMS.Data.Entity.ContentRevision", b =>
@@ -1926,6 +2049,8 @@ partial class ContentDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("DesignNodes");
 
                 b.Navigation("RevisionLayout");
+
+                b.Navigation("StaticInstance");
             });
 
         modelBuilder.Entity("OrdyCMS.Data.Entity.DataValue", b =>
@@ -1937,6 +2062,8 @@ partial class ContentDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("ContentRoots");
 
                 b.Navigation("DesignNodes");
+
+                b.Navigation("InstanceReference");
 
                 b.Navigation("ObjectMemberMemberValues");
 

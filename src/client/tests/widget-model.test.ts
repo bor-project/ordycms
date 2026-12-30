@@ -17,7 +17,6 @@ const field: FieldSummary = {
 const draft: WidgetDraft = {
   code: 'card', name: 'Карточка',
   members: [{ publicId: 'flag', version: '4', definition: flag }, publishedMember(field)!],
-  conditions: [{ source: 'enabled', value: 'true', field: 'title', effect: 'show' }],
 }
 const row: WidgetSummary = {
   publicId: 'widget', code: 'card', name: 'Карточка', latestVersion: '2',
@@ -29,8 +28,8 @@ test('widget pins the published field, keeps property order and resolves an olde
   const schema = compileWidget(draft, [])
   assert.equal(schema.code, 'ordy_widget_card')
   const root = schema.types[0]
-  assert.deepEqual(root.properties.map(p => [p.code, p.isRequired]), [['enabled', false], ['title', false]])
-  assert.equal(compileWidget({ ...draft, conditions: [] }, []).types[0].properties[1].isRequired, true)
+  assert.deepEqual(root.properties.map(p => [p.code, p.isRequired]), [['enabled', false], ['title', true]])
+  assert.deepEqual(schema.designer?.widget?.conditions, [])
   const stored: ModelSchemaDto = {
     id: 'id', modelPublicId: 'widget', version: '2', designer: schema.designer,
     types: [{ id: 'root', code: 'card', kind: 'object', constraints: [], itemTypeId: null, properties: [], enumeration: null }],
@@ -41,13 +40,12 @@ test('widget pins the published field, keeps property order and resolves an olde
   assert.deepEqual(readWidget(stored, [...targets, asTarget('text@1', heading, true)]), draft)
 })
 
-test('reordering is immutable, removing a source or a target clears only dependent conditions', () => {
+test('reordering is immutable and removal leaves independent fields intact', () => {
   const reordered = moveMember(draft, 'enabled', 1)
   assert.equal(reordered.members[1], draft.members[0])
   assert.equal(draft.members[0].definition, flag)
-  assert.deepEqual(reordered.conditions, draft.conditions)
-  assert.deepEqual(removeMember(reordered, 'enabled').conditions, [])
-  assert.deepEqual(removeMember(reordered, 'title').conditions, [])
+  assert.deepEqual(removeMember(reordered, 'enabled').members, [draft.members[1]])
+  assert.deepEqual(removeMember(reordered, 'title').members, [draft.members[0]])
   assert.equal(widgetIssue(draft, [row], row.publicId), '')
   assert.match(widgetIssue(draft, [row], ''), /код уже занят/)
   assert.match(widgetIssue({ ...draft, members: [] }, [], ''), /Добавьте/)

@@ -79,9 +79,8 @@ function Multiple(props: SettingsProps) {
   </>
 }
 
-function Variants(props: SettingsProps) {
+export function FieldPairs(props: Pick<SettingsProps, 'field' | 'change'>) {
   const { field, change } = props
-  const { choose } = controls(props)
   const pairs = field.pairs ?? []
   function setPair(index: number, title: string, value: string) {
     const next = pairs.slice()
@@ -95,23 +94,20 @@ function Variants(props: SettingsProps) {
       initial: field.initial === pairs[index][1] ? '' : field.initial,
     })
   }
-  return <>
-    <div className="field-options">
-      <div className="field-option"><span>Подпись</span><span>Значение API</span></div>
-      {pairs.map(([title, code], i) => <div key={i} className="field-option">
-        <input name="items" aria-label={'Подпись ' + (i + 1)} value={title} onChange={event => {
-          const label = event.target.value
-          setPair(i, label, !code || code === slug(title) ? slug(label) : code)
-        }} />
-        <input aria-label={'Значение API ' + (i + 1)} spellCheck={false} value={code}
-          onChange={event => setPair(i, title, event.target.value)} />
-        <button type="button" className="field-icon" aria-label={'Убрать вариант ' + (i + 1)} onClick={() => remove(i)}><CloseIcon /></button>
-      </div>)}
-      <button type="button" className="field-button" disabled={pairs.length >= 128}
-        onClick={() => change({ pairs: [...pairs, ['', '']] })}>Добавить вариант</button>
-    </div>
-    {choose('appearance', 'Вид', [['select', 'Список'], field.many ? ['checks', 'Флажки'] : ['radio', 'Радиокнопки']])}
-  </>
+  return <div className="field-options">
+    <div className="field-option"><span>Подпись</span><span>Значение API</span></div>
+    {pairs.map(([title, code], i) => <div key={i} className="field-option">
+      <input name="items" aria-label={'Подпись ' + (i + 1)} value={title} onChange={event => {
+        const label = event.target.value
+        setPair(i, label, !code || code === slug(title) ? slug(label) : code)
+      }} />
+      <input aria-label={'Значение API ' + (i + 1)} spellCheck={false} value={code}
+        onChange={event => setPair(i, title, event.target.value)} />
+      <button type="button" className="field-icon" aria-label={'Убрать вариант ' + (i + 1)} onClick={() => remove(i)}><CloseIcon /></button>
+    </div>)}
+    <button type="button" className="field-button" aria-label="Добавить вариант" disabled={pairs.length >= 128}
+      onClick={() => change({ pairs: [...pairs, ['', '']] })}>Добавить</button>
+  </div>
 }
 
 function Sources(props: SettingsProps) {
@@ -155,7 +151,7 @@ function Sources(props: SettingsProps) {
   </>
 }
 
-function KindSettings(props: SettingsProps) {
+export function KindSettings(props: SettingsProps) {
   const { field, change } = props
   const { choose, check, checks, input } = controls(props)
   switch (field.kind) {
@@ -165,10 +161,7 @@ function KindSettings(props: SettingsProps) {
       const options: Choices = field.kind === 'email'
         ? [['email', 'Электронная почта']]
         : [['name', 'Имя'], ['organization', 'Организация'], ['tel', 'Телефон'], ['url', 'Адрес сайта']]
-      return <>
-        {field.kind === 'text' && choose('format', 'Режим ввода', [['short', 'Одна строка'], ['long', 'Несколько строк']])}
-        {choose('autocomplete', 'Автозаполнение', [...common, ...options])}
-      </>
+      return choose('autocomplete', 'Автозаполнение', [...common, ...options])
     }
     case 'number':
       return <>
@@ -194,7 +187,10 @@ function KindSettings(props: SettingsProps) {
         </>}
       </>
     case 'options':
-      return <Variants {...props} />
+      return <>
+        <FieldPairs {...props} />
+        {choose('appearance', 'Вид', [['select', 'Список'], field.many ? ['checks', 'Флажки'] : ['radio', 'Радиокнопки']])}
+      </>
     case 'rich':
       return <>
         {choose('headings', 'Заголовки', [
@@ -240,10 +236,22 @@ function KindSettings(props: SettingsProps) {
   }
 }
 
+export function TextMode(props: SettingsProps) {
+  const { choose } = controls(props)
+  return choose('format', 'Режим ввода', [['short', 'Одна строка'], ['long', 'Несколько строк']])
+}
+
 export function Settings(props: SettingsProps) {
+  return <>
+    {props.field.kind === 'text' && <TextMode {...props} />}
+    <KindSettings {...props} />
+    <ValueSettings {...props} />
+  </>
+}
+
+export function ValueSettings(props: SettingsProps) {
   const { field, change } = props
   return <>
-    <KindSettings {...props} />
     {['text', 'number', 'relationship', 'media', 'options'].includes(field.kind) && <Multiple {...props} />}
     {!['join', 'computed', 'slug', 'media', 'relationship', 'list'].includes(field.kind) && <label>Значение по умолчанию
       <ValueInput field={field} name="initial" value={field.initial ?? ''} change={initial => change({ initial })} />

@@ -13,7 +13,7 @@ function PreviewSlot({ slot, fields }: { slot: PageSlot; fields: FieldSummary[] 
     <h2>{slot.label} <small>v{slot.version}</small></h2>
     {widget.isPending ? <p role="status">Загрузка…</p>
       : widget.isError ? <p role="alert">{contentErrorMessage(widget.error)} <button type="button" onClick={() => widget.refetch()}>Повторить</button></p>
-        : <WidgetPreview members={widget.data.members} conditions={widget.data.conditions} />}
+        : <WidgetPreview members={widget.data.members} />}
   </section>
 }
 

@@ -22,12 +22,17 @@ public static class SchemaModuleExtensions
     {
         services.AddScoped<ISchemaReader, SchemaReader>();
         services.AddScoped<SchemaWriter>();
+        services.AddScoped<FieldTypeRegistry>();
+        services.AddScoped<IFieldTypeCatalog>(provider => provider.GetRequiredService<FieldTypeRegistry>());
+        services.AddScoped<IBlueprintWriter>(provider => provider.GetRequiredService<SchemaWriter>());
+        services.AddScoped<IBlueprintReader, BlueprintReader>();
         services.AddScoped<ISchemaWriter>(provider => provider.GetRequiredService<SchemaWriter>());
         services.AddScoped<IPageWriter>(provider => provider.GetRequiredService<SchemaWriter>());
         services.AddScoped<IPageReader, PageReader>();
         services.AddScoped<ISiteWriter>(provider => provider.GetRequiredService<SchemaWriter>());
         services.AddScoped<ISiteReader, SiteReader>();
         services.AddScoped<IWidgetReader, WidgetReader>();
+        services.AddScoped<IStaticInstanceReader, StaticInstanceReader>();
         services.AddScoped<IFieldReader, FieldReader>();
         services.AddScoped<IFieldWriter, FieldWriter>();
         return services;

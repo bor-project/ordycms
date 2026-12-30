@@ -127,8 +127,8 @@ export function SchemaEditor({ value, catalog, onChange, disabled = false, issue
               onClick={() => select(item.code)}>{findForm(item.code)?.label ?? item.code}</button>)}
           </div>
         })}
-        <button type="button" className="schema-button" disabled={value.types.length >= catalog.limits.maxTypes}
-          onClick={() => { setPreview(false); open({ kind: 'new' }) }}>+ Добавить тип</button>
+        <button type="button" className="schema-button" aria-label="Добавить тип" disabled={value.types.length >= catalog.limits.maxTypes}
+          onClick={() => { setPreview(false); open({ kind: 'new' }) }}>Добавить</button>
       </fieldset>}
       <fieldset className="designer-card designer-canvas" disabled={locked}>
         {type ? <>
@@ -141,7 +141,7 @@ export function SchemaEditor({ value, catalog, onChange, disabled = false, issue
             <button type="button" aria-pressed={view === 'form'} onClick={() => { setView('form'); setPreview(false) }}>{form ? 'Форма' : 'Значение'}</button>
             {form && <button type="button" aria-pressed={view === 'structure'} onClick={() => setView('structure')}>Структура</button>}
             <button type="button" aria-pressed={view === 'usage'} onClick={() => setView('usage')}>Использование</button>
-            {form && <button type="button" className="schema-button" onClick={() => open({ kind: 'compositions' })}>Композиции · {form.compositions.length}</button>}
+            {form && <button type="button" className="schema-button" onClick={() => open({ kind: 'compositions' })}>Композиции</button>}
           </div>
           {view === 'usage' ? <>
             {!usages.length && <div className="designer-empty">Нет связей</div>}
@@ -183,7 +183,7 @@ function ValueSummary({ type, draft }: { type: SchemaTypeDraft; draft: SchemaDra
   const itemType = draft.types.find(item => item.key === type.itemTypeKey)
   return <>
     {itemType && <h4>Тип элемента · {itemType.code}</h4>}
-    <h4>Ограничения · {type.constraints.length}</h4>
+    <h4>Ограничения</h4>
     <div className="designer-chips">
       {type.constraints.map(item => <span key={item.key}>{item.code} · {String(item.value)}</span>)}
     </div>

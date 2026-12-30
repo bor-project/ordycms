@@ -33,5 +33,7 @@ public partial class ContentRevision
 
     public virtual RevisionLayout? RevisionLayout { get; set; }
 
+    public virtual StaticInstance? StaticInstance { get; set; }
+
     public virtual TypeDefinition TypeDefinition { get; set; } = null!;
 }

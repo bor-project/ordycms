@@ -225,13 +225,13 @@ export function layoutIndex(layout: LayoutDraft, designer: Designer, fields: For
   function visit(area: AreaDraft, ancestors: string[], path: string, label?: string) {
     const id = `${ancestors.at(-1) ?? ''}:${area.code}`
     const definition = designer.areas.find(type => type.code === area.areaType)
-    if (!definition || ancestors.length >= areaDepthLimit) throw new Error('Не удалось открыть область. Проверьте схему материала.')
+    if (!definition || ancestors.length >= areaDepthLimit) throw new Error('Не удалось открыть область. Проверьте схему объекта.')
     const name = label ?? definition.label
     const parent = { id, area, definition, label: name, path: path + name, ancestors }
     areas.set(id, parent)
     area.blocks.forEach((item, index) => {
       const type = designer.blocks.find(block => block.code === item.block)
-      if (!type || blocks.has(item.occurrenceId)) throw new Error('Не удалось открыть блок. Проверьте схему материала.')
+      if (!type || blocks.has(item.occurrenceId)) throw new Error('Не удалось открыть блок. Проверьте схему объекта.')
       blocks.set(item.occurrenceId, { item, parent, definition: type, index })
       const branch = `${parent.path} / ${blockTitle(item, type.label)} №${index + 1} / `
       for (const child of item.areas) {
