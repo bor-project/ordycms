@@ -5,6 +5,8 @@ export type BlueprintKind = 'widget' | 'page' | 'site'
 export interface Blueprint {
   regions?: RegionRule[]
   allowLayout?: boolean
+  isPrivate?: boolean
+  allowedParents?: string[]
   kind: BlueprintKind
   code: string
   name: string
@@ -40,6 +42,10 @@ export interface BlueprintSummary {
   activeName: string | null
   children: string[]
   activeChildren: string[]
+  isPrivate?: boolean
+  allowedParents?: string[]
+  activeIsPrivate?: boolean
+  activeAllowedParents?: string[]
 }
 export type FieldSettingKey = Exclude<keyof FieldDefinition, 'kind'>
 export type FieldTab = 'basic' | 'additional'

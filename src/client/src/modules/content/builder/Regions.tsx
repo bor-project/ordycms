@@ -38,6 +38,7 @@ export function Regions({ draft, selected, select, change }: Editor & { selected
 }
 
 interface SettingsProps extends Editor {
+  id: string
   pages: BlueprintSummary[]
   widgets: BlueprintSummary[]
   back: string
@@ -45,10 +46,11 @@ interface SettingsProps extends Editor {
   index: number
 }
 
-export function RegionSettings({ draft, widgets, pages, back, focus, change, index, select }: SettingsProps) {
+export function RegionSettings({ id, draft, widgets, pages, back, focus, change, index, select }: SettingsProps) {
   const regions = editableRegions(draft)
   const current = regions[index]
-  const main = isMain(current)
+  const widget = draft.kind === 'widget'
+  const main = !widget && isMain(current)
   const pageList = main && draft.kind === 'site'
   const update = (patch: Partial<RegionRule>) => change(updateRegion(draft, index, patch))
   function move(to: number) {
@@ -56,24 +58,24 @@ export function RegionSettings({ draft, widgets, pages, back, focus, change, ind
     select(to)
   }
   return <div className="field-stack builder-region builder-form">
-    <label>Название области<input value={current.name} maxLength={160} onChange={event => {
+    <label>{widget ? 'Название поля' : 'Название области'}<input value={current.name} maxLength={160} onChange={event => {
       const name = event.target.value
       const auto = !main && (!current.code || current.code === slug(current.name))
       update({ name, code: auto ? slug(name) : current.code })
     }} /></label>
-    <label>Код области<input value={current.code} readOnly={main} maxLength={117} spellCheck={false}
+    <label>{widget ? 'Код поля' : 'Код области'}<input value={current.code} readOnly={main} maxLength={117} spellCheck={false}
       onChange={event => update({ code: event.target.value })} /></label>
-    <div className="field-pair">
+    {!widget && <div className="field-pair">
       <label>Ширина<select value={current.width} onChange={event => update({ width: Number(event.target.value) })}>
         {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1}/12</option>)}
       </select></label>
       <label>Порядок<select value={index} disabled={regions.length === 1} onChange={event => move(Number(event.target.value))}>
         {regions.map((_, i) => <option key={i} value={i}>{i + 1}</option>)}
       </select></label>
-    </div>
-    <RulesEditor pages={pageList} values={main ? draft : current} catalog={pageList ? pages : widgets}
+    </div>}
+    <RulesEditor parentId={widget ? id : undefined} pages={pageList} values={main ? draft : current} catalog={pageList ? pages : widgets}
       back={back} focus={focus} change={update} />
-    {!main && <button className="field-link" type="button" onClick={() => {
+    {!widget && !main && <button className="field-link" type="button" onClick={() => {
       change(removeRegion(draft, index))
       select(Math.min(index, regions.length - 2))
     }}>Убрать область</button>}

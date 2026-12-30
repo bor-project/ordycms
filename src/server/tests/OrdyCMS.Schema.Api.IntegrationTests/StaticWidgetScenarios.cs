@@ -308,8 +308,10 @@ internal sealed partial class DesignerScenarios
         var current = rows.Single();
         foreach (var code in path)
         {
-            var field = current.Properties.Single(property => property.Code == code);
-            var address = prefix + field.ValueId;
+            var valueId = current.Items.Count > 0 && int.TryParse(code, out var index)
+                ? current.Items.Single(item => item.Position == index).ValueId
+                : current.Properties.Single(property => property.Code == code).ValueId;
+            var address = prefix + valueId;
             var values = await SendAsync<ContentValueDto[]>(address, null, OK).ConfigureAwait(false);
             current = values.Single();
         }

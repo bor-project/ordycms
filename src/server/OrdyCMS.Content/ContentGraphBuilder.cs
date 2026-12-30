@@ -49,7 +49,8 @@ internal sealed class ContentGraphBuilder
         var type = await TypeAsync(typeId, cancellationToken).ConfigureAwait(false);
         if (input.InstancePublicId is { } publicId)
         {
-            if (type.Kind != "object" || depth is not (1 or 2 or 3 or 6) || input.Value.ValueKind != JsonValueKind.Undefined
+            var placement = depth is 1 or 2 || depth > 0 && depth % 3 == 0;
+            if (type.Kind != "object" || !placement || input.Value.ValueKind != JsonValueKind.Undefined
                 || input.Properties is not null || input.Items is not null || input.ReuseValueId is not null)
             {
                 throw Invalid("Выберите статический экземпляр или заполните поля.");

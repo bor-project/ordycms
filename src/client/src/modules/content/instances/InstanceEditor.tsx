@@ -32,8 +32,7 @@ interface Step {
 interface EditorProps extends ContentFieldsProps {
   value: ObjectDraft
   blueprint: Blueprint
-  page?: number
-  slot?: UsageFocus
+  trail?: UsageFocus[]
 }
 
 function openStep(region: RegionRule, index: number, entry?: Placement): Step {
@@ -41,13 +40,19 @@ function openStep(region: RegionRule, index: number, entry?: Placement): Step {
   return { region, index, entry, tab: ref ? 'static' : 'new', selected: ref?.published ?? undefined }
 }
 
-function initialSteps({ page, slot, value, blueprint }: EditorProps): Step[] {
-  if (page === undefined || !slot || blueprint.kind !== 'site') return []
-  const region = regionsOf(blueprint).find(item => item.code === 'children')
-  if (!region) return []
-  const entry = placements(value, region)[page]
-  if (!entry || entry.child.instanceRef) return []
-  return [{ ...openStep(region, page, entry), focus: slot }]
+function initialSteps({ trail = [], value, blueprint }: EditorProps): Step[] {
+  const steps: Step[] = []
+  for (const [level, focus] of trail.entries()) {
+    if (!trail[level + 1]) break
+    const region = regionsOf(blueprint).find(item => item.code === focus.region)
+    if (!region) break
+    const entry = placements(value, region)[focus.index]
+    if (!entry || entry.child.instanceRef) break
+    steps.push({ ...openStep(region, focus.index, entry), focus: trail[level + 1] })
+    value = entry.child
+    blueprint = entry.rule.target
+  }
+  return steps
 }
 
 export function InstanceEditor(props: ContentFieldsProps) {
@@ -61,19 +66,24 @@ export function InstanceEditor(props: ContentFieldsProps) {
 function RoutedEditor(props: EditorProps) {
   const [params] = useSearchParams()
   const page = params.get('page')
-  const slot = params.get('slot')?.match(/^([a-z][a-z0-9_]*):(\d+)$/)
-  return <Editor {...props} key={JSON.stringify([props.sessionKey, page, slot?.[0]])}
-    page={page && /^\d+$/.test(page) ? Number(page) : undefined}
-    slot={slot ? { region: slot[1], index: Number(slot[2]) } : undefined} />
+  const slot = params.get('slot')
+  const trail: UsageFocus[] = []
+  if (page && /^\d+$/.test(page)) trail.push({ region: 'children', index: Number(page) })
+  for (const segment of slot?.split('/') ?? []) {
+    const part = segment.match(/^([a-z][a-z0-9_]*):(\d+)$/)
+    if (!part) break
+    trail.push({ region: part[1], index: Number(part[2]) })
+  }
+  return <Editor {...props} key={JSON.stringify([props.sessionKey, page, slot])} trail={trail} />
 }
 
 function Editor(props: EditorProps) {
-  const { schema, blueprint, value, issues = [], disabled = false, sessionKey = 'instance', onChange, onBusyChange, page, slot } = props
+  const { schema, blueprint, value, issues = [], disabled = false, sessionKey = 'instance', onChange, onBusyChange, trail } = props
   const [steps, setSteps] = useState<Step[]>(() => initialSteps(props))
   const step = steps.at(-1)
   const previous = steps.at(-2)?.entry
   const parent = previous?.child ?? value
-  const focus = page === undefined ? slot : { region: 'children', index: page }
+  const focus = trail?.[0]
 
   function open(region: RegionRule, index: number, entry?: Placement) {
     setSteps([...steps, openStep(region, index, entry)])

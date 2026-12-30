@@ -327,7 +327,7 @@ function RevisionSession({ revision, item, schema, original, originalLayout, onD
     }}>
       <div className="content-schema-reference"><span>Схема v{schema.version}</span><time dateTime={revision.createdAt}>{new Date(revision.createdAt).toLocaleString('ru-RU')}</time></div>
       <div className="instance-actions">
-        <StaticProperty value={isStatic} disabled={disabled || save.isPending} onChange={value => change(draft, layout, value)} />
+        <StaticProperty value={isStatic} disabled={disabled || save.isPending || !!schema.designer?.blueprint?.isPrivate} onChange={value => change(draft, layout, value)} />
         <InstanceUsages id={item.publicId} />
       </div>
       <ContentEditor schema={schema} value={draft} onChange={next => change(next)} issues={issues}

@@ -3,11 +3,13 @@ import { Link } from 'react-router'
 import { CloseIcon } from '../../../ui/icons.tsx'
 import { typeAddress } from '../components/type-directory.ts'
 import { matches } from '../fields/model.ts'
+import { acceptsChild } from './model.ts'
 import type { Blueprint, BlueprintSummary, ChildRule } from './contracts.ts'
 
 type RuleList = Pick<Blueprint, 'min' | 'max' | 'children'>
 
 interface Props {
+  parentId?: string
   pages: boolean
   values: RuleList
   catalog: BlueprintSummary[]
@@ -16,7 +18,7 @@ interface Props {
   change: (patch: Partial<RuleList>) => void
 }
 
-export function RulesEditor({ pages, values: { children, min, max }, catalog, back, focus, change }: Props) {
+export function RulesEditor({ parentId, pages, values: { children, min, max }, catalog, back, focus, change }: Props) {
   const highlighted = useRef<HTMLFieldSetElement>(null)
   useEffect(() => {
     highlighted.current?.scrollIntoView({ block: 'nearest' })
@@ -27,7 +29,7 @@ export function RulesEditor({ pages, values: { children, min, max }, catalog, ba
   const kind = pages ? 'page' : 'widget'
   const title = pages ? 'Типы страниц' : 'Типы виджетов'
   const allowed = new Set(children.map(child => child.publicId))
-  const options = catalog.filter(row => row.activeVersion && !allowed.has(row.publicId)
+  const options = catalog.filter(row => acceptsChild(row, parentId) && !allowed.has(row.publicId)
     && matches([row.activeName, row.code].join(' '), query))
   function update(index: number, patch: Partial<ChildRule>) {
     change({ children: children.toSpliced(index, 1, { ...children[index], ...patch }) })
@@ -53,7 +55,7 @@ export function RulesEditor({ pages, values: { children, min, max }, catalog, ba
         {!options.length && <p>{query ? 'Ничего не найдено' : 'Нет доступных опубликованных типов'}</p>}
         {options.length > limit && <button className="field-link" type="button" onClick={() => setLimit(limit + 30)}>Показать ещё</button>}
       </div>
-      {!options.length && !query && <Link className="field-link" to={typeAddress(kind, { new: '1', back })}>
+      {parentId !== '' && !options.length && !query && <Link className="field-link" to={typeAddress(kind, { new: '1', back })}>
         {pages ? 'Создать тип страницы' : 'Создать тип виджета'}
       </Link>}
     </div>}
@@ -68,7 +70,7 @@ export function RulesEditor({ pages, values: { children, min, max }, catalog, ba
             <Link className="field-link" to={typeAddress(kind, { [kind]: rule.publicId, version: rule.version, back })}>
               {name} <small>v{rule.version}</small>
             </Link>
-            {row?.activeVersion && row.activeVersion !== rule.version && <button type="button" className="field-link"
+            {row?.activeVersion && row.activeVersion !== rule.version && acceptsChild(row, parentId) && <button type="button" className="field-link"
               onClick={() => update(index, { version: row.activeVersion!, target: undefined, typeCode: undefined })}>
               Использовать v{row.activeVersion}
             </button>}

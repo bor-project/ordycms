@@ -4,7 +4,7 @@ import { ContentIcon, HomeIcon, ModelIcon } from '../../ui/icons.tsx'
 export const contentPlugin = definePlugin({
   id: 'ordycms.content',
   name: 'Контент',
-  version: '0.0.0.31',
+  version: '0.0.0.35',
   apiVersion: 1,
   routes: [
     { id: 'widgets', path: '/widgets', title: 'Виджеты', load: () => import('./builder/widget-route.tsx'),

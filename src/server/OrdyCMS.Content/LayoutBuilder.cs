@@ -43,10 +43,18 @@ internal sealed class LayoutBuilder
         _sourcePath.Add(revision.ContentItemId);
     }
 
-    public async Task<LayoutDto?> SaveAsync(LayoutInput? layout, long? basis, CancellationToken token)
+    public async Task<LayoutDto?> SaveAsync(
+        LayoutInput? layout,
+        long? basis,
+        CancellationToken token,
+        bool nested = false)
     {
         var modelId = _revision.ModelVersionId;
         var designer = await DesignStore.ReadDesignAsync<Designer>(_database, modelId, token).ConfigureAwait(false);
+        if (designer?.Blueprint is { IsPrivate: true } && (!basis.HasValue && !nested || !_values.Bindings.IsStatic))
+        {
+            throw Invalid("Этот виджет можно добавить только внутри разрешённого родительского виджета.");
+        }
         if (basis.HasValue && layout is null)
         {
             await SaveValuesAsync(designer, token).ConfigureAwait(false);
@@ -67,6 +75,10 @@ internal sealed class LayoutBuilder
         _areas = designer.Areas.ToDictionary(area => area.Code);
         _blocks = designer.Blocks.ToDictionary(block => block.Code);
         var typeCode = _types.FirstOrDefault(entry => entry.Value == _revision.TypeDefinitionId).Key;
+        if (designer.Blueprint is { } blueprint && typeCode != blueprint.Code)
+        {
+            throw Invalid("Выберите корневой тип схемы. Вложенные виджеты добавляются в списке родителя.");
+        }
         var roots = new List<Slot>();
         if (typeCode == FormCompiler.SharedAreaCode)
         {

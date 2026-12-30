@@ -14,7 +14,8 @@ internal sealed partial class ContentWriter
         ContentValueInput input,
         bool isStatic,
         LayoutInput? layout,
-        CancellationToken token)
+        CancellationToken token,
+        bool nested = false)
     {
         var item = new ContentItem();
         var revision = new ContentRevision { ContentItem = item, ModelVersionId = modelId, TypeDefinitionId = typeId };
@@ -23,7 +24,7 @@ internal sealed partial class ContentWriter
         var value = await builder.BuildAsync(input, typeId, 0, token).ConfigureAwait(false);
         var root = AddRoot(database, revision, value);
         var layouts = new LayoutBuilder(database, builder, revision, _options);
-        var savedLayout = await layouts.SaveAsync(layout, null, token).ConfigureAwait(false);
+        var savedLayout = await layouts.SaveAsync(layout, null, token, nested).ConfigureAwait(false);
         await InstancePublication.ValidateTargetsAsync(database, revision.Id, token).ConfigureAwait(false);
         await layouts.Media.BindAsync(database, revision.Id, _media, token).ConfigureAwait(false);
         var result = Describe(revision, item.PublicId, root.RootValueId);
@@ -102,7 +103,7 @@ internal sealed partial class ContentWriter
                 .SingleOrDefaultAsync(token).ConfigureAwait(false) ?? throw InvalidPlacement();
             var content = node with { MakeStatic = false };
             var instance = await SaveNewAsync(database, projection.ModelVersionId, projection.TypeDefinitionId,
-                content, true, null, token).ConfigureAwait(false);
+                content, true, null, token, nested: true).ConfigureAwait(false);
             var revisionId = ContentIdentifiers.Positive(instance.Id, nameof(instance.Id));
             var itemId = await database.ContentRevisions.Where(row => row.Id == revisionId)
                 .Select(row => row.ContentItemId).SingleAsync(token).ConfigureAwait(false);
@@ -123,7 +124,7 @@ internal sealed partial class ContentWriter
 
     private static ChildRule ResolveChild(Blueprint parent, List<string> parts)
     {
-        if (parts.Count is not (3 or 6))
+        if (parts.Count == 0 || parts.Count % 3 != 0)
         {
             throw InvalidPlacement();
         }
@@ -136,7 +137,7 @@ internal sealed partial class ContentWriter
                 ?? throw InvalidPlacement();
             parent = result.Target!;
         }
-        return result!;
+        return result ?? throw InvalidPlacement();
     }
 
     private static ContentRequestException InvalidPlacement() =>

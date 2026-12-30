@@ -140,7 +140,7 @@ internal sealed class SchemaWriter : ISchemaWriter, IPageWriter, ISiteWriter, IB
     {
         await using var database = await _factory.CreateDbContextAsync(token).ConfigureAwait(false);
         await using var transaction = await database.Database.BeginTransactionAsync(token).ConfigureAwait(false);
-        var request = await _blueprints.CompileAsync(database, blueprint, null, token).ConfigureAwait(false);
+        var request = await _blueprints.CompileAsync(database, blueprint, null, null, token).ConfigureAwait(false);
         var version = FirstVersion(request.Code);
         return await StoreAsync(database, version, null, request.Types, request.Designer, token).ConfigureAwait(false);
     }
@@ -157,7 +157,7 @@ internal sealed class SchemaWriter : ISchemaWriter, IPageWriter, ISiteWriter, IB
             .ConfigureAwait(false);
         var original = basis.Designer?.Blueprint;
         Require(original is not null, "Выберите тип из конструктора.");
-        var schema = await _blueprints.CompileAsync(database, request.Blueprint, original, token).ConfigureAwait(false);
+        var schema = await _blueprints.CompileAsync(database, request.Blueprint, original, basis.ModelPublicId, token).ConfigureAwait(false);
         return await StoreAsync(database, version, basis, schema.Types, schema.Designer, token).ConfigureAwait(false);
     }
 

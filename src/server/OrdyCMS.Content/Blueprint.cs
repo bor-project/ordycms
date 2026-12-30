@@ -13,7 +13,9 @@ public sealed record Blueprint(
     int Min,
     int Max,
     IReadOnlyList<RegionRule>? Regions = null,
-    bool AllowLayout = true);
+    bool AllowLayout = true,
+    bool IsPrivate = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? AllowedParents = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record RegionRule(
@@ -47,4 +49,8 @@ public sealed record BlueprintSummary(
     string ActiveSequence,
     string? ActiveName,
     IReadOnlyList<Guid> Children,
-    IReadOnlyList<Guid> ActiveChildren);
+    IReadOnlyList<Guid> ActiveChildren,
+    bool IsPrivate,
+    IReadOnlyList<Guid> AllowedParents,
+    bool ActiveIsPrivate,
+    IReadOnlyList<Guid> ActiveAllowedParents);

@@ -7,7 +7,7 @@ import type { EntryKind, VersionSummary } from './type-directory.ts'
 
 interface CatalogProps {
   kind: EntryKind
-  rows: VersionSummary[]
+  rows: (VersionSummary & { isPrivate?: boolean })[]
 }
 
 export function TypeCatalog({ kind, rows }: CatalogProps) {
@@ -17,15 +17,15 @@ export function TypeCatalog({ kind, rows }: CatalogProps) {
   const [limit, setLimit] = useState(50)
   const entries = rows.filter(row => matches([row.name, row.code, row.activeName].join(' '), query))
   return <section className="fields widgets">
-    <div className="field-line">
-      <h1>{labels.title}</h1>
+    <h1>{labels.title}</h1>
+    <div className="field-line type-catalog-tools">
+      <input type="search" aria-label={labels.search} placeholder="Название или код API" value={query} onChange={event => {
+        const q = event.target.value
+        setLimit(50)
+        setParams(q ? { q } : {}, { replace: true })
+      }} />
       <Link to={typeAddress(kind, { new: '1', q: query })} className="field-button primary">+ {labels.create}</Link>
     </div>
-    <input type="search" aria-label={labels.search} placeholder="Название или код API" value={query} onChange={event => {
-      const q = event.target.value
-      setLimit(50)
-      setParams(q ? { q } : {}, { replace: true })
-    }} />
     {!entries.length && <p>{query ? 'Ничего не найдено' : labels.empty}</p>}
     {!!entries.length && <div className="field-table">
       <div className="field-row field-type field-columns">
@@ -33,7 +33,14 @@ export function TypeCatalog({ kind, rows }: CatalogProps) {
       </div>
       {entries.slice(0, limit).map(row => <Link key={row.publicId} className="field-row field-type"
         to={typeAddress(kind, { [kind]: row.publicId, version: row.latestVersion, q: query })}>
-        <strong>{row.name}</strong><code>{row.code}</code>
+        <strong>{row.name}
+          {kind === 'widget' && row.isPrivate && <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="1.8" className="builder-lock" role="img" aria-label="Приватный">
+            <title>Приватный</title>
+            <rect x="5" y="10" width="14" height="11" rx="2" />
+            <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
+          </svg>}
+        </strong><code>{row.code}</code>
         <span>{row.activeVersion ? 'v' + row.activeVersion : 'Черновик v' + row.latestVersion}
           {row.activeVersion && row.latestVersion !== row.activeVersion && <small>Черновик v{row.latestVersion}</small>}
         </span>

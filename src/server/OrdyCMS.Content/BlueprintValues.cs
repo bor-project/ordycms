@@ -122,14 +122,12 @@ internal static class BlueprintValues
                     FieldDefinitionValidator.ValidateScalar(database, field, input);
                 }
             }
-            if (definition.Kind == "widget")
-            {
-                continue;
-            }
-
             var regions = Regions(definition).ToArray();
-            var layout = entries[values["skeleton"].ValueId].ToArray();
-            ValidateSkeleton(regions, layout, definition.AllowLayout);
+            if (definition.Kind != "widget")
+            {
+                var layout = entries[values["skeleton"].ValueId].ToArray();
+                ValidateSkeleton(regions, layout, definition.AllowLayout);
+            }
             foreach (var region in regions)
             {
                 var pages = definition.Kind == "site" && region.Code == "children";
@@ -176,11 +174,11 @@ internal static class BlueprintValues
         foreach (var row in rows)
         {
             var selected = row.Where(part => !pages || part.Code != "path").ToArray();
-            if (selected.Length != 1 || !counts.ContainsKey(selected[0].Code))
+            if (selected.Length != 1 || !counts.TryGetValue(selected[0].Code, out var count))
             {
                 throw Invalid("Для каждого элемента списка выберите один разрешённый тип.");
             }
-            counts[selected[0].Code]++;
+            counts[selected[0].Code] = count + 1;
             if (pages)
             {
                 var path = row.SingleOrDefault(part => part.Code == "path")?.Text;

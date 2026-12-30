@@ -34,6 +34,7 @@ internal sealed class BlueprintCompiler
         ContentDbContext database,
         Blueprint input,
         Blueprint? basis,
+        Guid? ownerId,
         CancellationToken token)
     {
         if (input is null || input.Fields is null || input.Children is null)
@@ -60,6 +61,7 @@ internal sealed class BlueprintCompiler
 
         var graph = new BlueprintGraph(input.Code);
         var regions = Regions(input);
+        await WidgetNesting.ValidateParentsAsync(database, input, ownerId, token).ConfigureAwait(false);
         var members = new List<Member>();
         var isSite = input.Kind == "site";
         if (isSite)
@@ -74,9 +76,10 @@ internal sealed class BlueprintCompiler
         }
         await AddFieldsAsync(database, graph, input, members, regions, token).ConfigureAwait(false);
         var result = input with { Regions = regions };
-        if (input.Kind != "widget")
+        if (regions.Count > 0)
         {
             result = await BindAsync(database, graph, result, basis, token).ConfigureAwait(false);
+            WidgetNesting.ValidateTree(result, ownerId, _limits);
             AddComposition(graph, result, members);
         }
         graph.AddObject(input.Code, input.Name, members);
@@ -137,23 +140,28 @@ internal sealed class BlueprintCompiler
 
     private static IReadOnlyList<RegionRule> Regions(Blueprint input)
     {
-        if (input.Kind == "widget")
-        {
-            if (input.Fields.Count == 0 || input.Children.Count > 0 || input.Regions is { Count: > 0 }
-                || input.Min != 0 || input.Max != 0)
-            {
-                throw Invalid("В виджет добавьте хотя бы одно поле. Уберите области и дочерние типы.");
-            }
-            return [];
-        }
-
+        var widget = input.Kind == "widget";
         var site = input.Kind == "site";
-        ValidateList(input.Children, input.Min, input.Max, site);
-        var regions = input.Regions;
-        if (regions is null or { Count: 0 })
+        var regions = input.Regions ?? [];
+        if (widget)
         {
-            var name = site ? "Страница" : "Содержимое";
-            regions = [new RegionRule("children", name, 12, [], 0, 0)];
+            if (input.Children.Count != 0 || input.Min != 0 || input.Max != 0)
+            {
+                throw Invalid("Задайте допустимые виджеты и их количество в каждом списке.");
+            }
+            if (input.Fields.Count == 0 && regions.Count == 0)
+            {
+                throw Invalid("Добавьте в виджет хотя бы одно поле или список виджетов.");
+            }
+        }
+        else
+        {
+            ValidateList(input.Children, input.Min, input.Max, site);
+            if (regions.Count == 0)
+            {
+                var name = site ? "Страница" : "Содержимое";
+                regions = [new RegionRule("children", name, 12, [], 0, 0)];
+            }
         }
         if (regions.Count > 64)
         {
@@ -166,9 +174,14 @@ internal sealed class BlueprintCompiler
             {
                 throw Invalid("Укажите для каждой области ширину от 1 до 12 колонок.");
             }
+            if (widget && region.Width != 12)
+            {
+                throw Invalid("Для списка виджетов укажите ширину 12.");
+            }
             FormCompiler.Label(region.Name);
             SchemaDefinitionDraft.ValidateCode(region.Code, "Region code");
-            var reserved = region.Code == "skeleton" || site && region.Code is "site_name" or "domain";
+            var reserved = region.Code == "skeleton" || widget && region.Code == "children"
+                || site && region.Code is "site_name" or "domain";
             if (reserved || region.Code.Length > 117 || !codes.Add(region.Code))
             {
                 throw Invalid("Укажите разные коды областей. Системные коды использовать нельзя.");
@@ -185,7 +198,7 @@ internal sealed class BlueprintCompiler
                 ValidateList(region.Children, region.Min, region.Max, false);
             }
         }
-        if (!codes.Contains("children"))
+        if (!widget && !codes.Contains("children"))
         {
             throw Invalid("Добавьте основную область с кодом children.");
         }
@@ -247,7 +260,8 @@ internal sealed class BlueprintCompiler
             references.ExceptWith(previous);
         }
         const string message = "Для добавления выберите опубликованную версию типа.";
-        await DesignCatalog.RequirePublishedAsync(database, references, message, token).ConfigureAwait(false);
+        var editingWidget = basis?.Kind == "widget";
+        await DesignCatalog.RequirePublishedAsync(database, references, message, token, editingWidget).ConfigureAwait(false);
         var versions = await FieldStore.ResolveVersionsAsync(database, pins, false, token).ConfigureAwait(false);
         var versionIds = versions.Values.ToArray();
         var designs = await DesignStore.ReadDesignsAsync<Designer>(database, versionIds, token).ConfigureAwait(false);
@@ -273,7 +287,7 @@ internal sealed class BlueprintCompiler
         }
     }
 
-    private static void AddComposition(
+    private static string AddSkeleton(
         BlueprintGraph graph,
         Blueprint input,
         List<Member> members)
@@ -292,8 +306,16 @@ internal sealed class BlueprintCompiler
         graph.AddArray(list, item, count, count);
         var skeleton = new Member("skeleton", "Разметка", list);
         members.Add(skeleton);
+        return text;
+    }
 
-        foreach (var region in input.Regions)
+    private static void AddComposition(
+        BlueprintGraph graph,
+        Blueprint input,
+        List<Member> members)
+    {
+        var text = input.Kind == "widget" ? null : AddSkeleton(graph, input, members);
+        foreach (var region in input.Regions!)
         {
             var primary = region.Code == "children";
             var children = primary ? input.Children : region.Children;
@@ -302,7 +324,7 @@ internal sealed class BlueprintCompiler
             var choices = new List<Member>();
             if (primary && input.Kind == "site")
             {
-                var path = new Member("path", "Адрес", text);
+                var path = new Member("path", "Адрес", text!);
                 choices.Add(path);
             }
             foreach (var child in children)

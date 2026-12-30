@@ -78,11 +78,12 @@ public static partial class ContentInitialBehaviorV1
                             AND ((edge.member_name <> 'blueprint' AND (v_kind = 'widget' OR edge.member_name = 'site')
                                     AND model.code = 'ordy_' || edge.member_name || '_' || root.code)
                                 OR (edge.member_name = 'blueprint' AND (model.code = 'ordy_type_site_' || root.code
-                                    OR (v_kind = 'widget' AND model.code = 'ordy_type_page_' || root.code))))
+                                    OR (v_kind = 'widget' AND model.code IN (
+                                        'ordy_type_page_' || root.code, 'ordy_type_widget_' || root.code)))))
                             AND slot.value_kind_code = 'object'
                             AND slot.code = CASE WHEN root.code = v_projection THEN v_projection || '_' ELSE v_projection END
                     ) THEN
-                        RAISE EXCEPTION 'Select a matching static instance for a new page or site slot.' USING ERRCODE = '23514';
+                        RAISE EXCEPTION 'Select a matching static instance for a new widget, page or site slot.' USING ERRCODE = '23514';
                     END IF;
                     RETURN NEW;
                 END;

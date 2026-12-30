@@ -359,6 +359,30 @@ static async Task VerifyBoundsAndErrorsAsync(HttpClient client, Fixture fixture,
     Console.WriteLine("PASS: HTTP returns ProblemDetails for invalid requests, missing IDs, malformed JSON and oversized bodies; unsupported precision is rejected.");
 }
 
+static async Task<JsonElement> FindItemAsync(
+    HttpClient client,
+    Guid item,
+    CancellationToken token)
+{
+    const string firstPage = "/api/content/items?limit=100";
+    var path = firstPage;
+    while (true)
+    {
+        var page = await SendAsync(client, HttpMethod.Get, path, null, HttpStatusCode.OK, token).ConfigureAwait(false);
+        var selected = page.GetProperty("items").EnumerateArray()
+            .SingleOrDefault(value => value.GetProperty("publicId").GetGuid() == item);
+        if (selected.ValueKind != JsonValueKind.Undefined)
+        {
+            return selected;
+        }
+        if (page.GetProperty("nextCursor").GetString() is not { } cursor)
+        {
+            throw new InvalidOperationException($"Item {item:D} is missing from the catalog.");
+        }
+        path = $"{firstPage}&after={cursor}";
+    }
+}
+
 static async Task VerifyActivationsAsync(HttpClient client, Fixture fixture, Guid item, CancellationToken cancellationToken)
 {
     var activationPath = $"/api/content/items/{item:D}/activations";
@@ -369,8 +393,7 @@ static async Task VerifyActivationsAsync(HttpClient client, Fixture fixture, Gui
     Ensure(deselected.GetProperty("sequence").GetString() == "3" && deselected.GetProperty("version").ValueKind == JsonValueKind.Null,
         "Deselection did not append a null activation target.");
     await SendAsync(client, HttpMethod.Post, activationPath, new ActivationRequest("1", "2"), HttpStatusCode.Conflict, cancellationToken).ConfigureAwait(false);
-    var items = await SendAsync(client, HttpMethod.Get, "/api/content/items?limit=100", null, HttpStatusCode.OK, cancellationToken).ConfigureAwait(false);
-    var selected = items.GetProperty("items").EnumerateArray().Single(value => value.GetProperty("publicId").GetGuid() == item);
+    var selected = await FindItemAsync(client, item, cancellationToken).ConfigureAwait(false);
     Ensure(selected.GetProperty("latestVersion").GetString() == "4"
         && selected.GetProperty("activeSequence").GetString() == "3"
         && selected.GetProperty("activeVersion").ValueKind == JsonValueKind.Null,

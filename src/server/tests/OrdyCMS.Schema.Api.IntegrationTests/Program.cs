@@ -160,6 +160,7 @@ try
     await designer.RunStaticWidgetsAsync(pages).ConfigureAwait(false);
     await designer.RunFieldsAsync().ConfigureAwait(false);
     await designer.RunBlueprintsAsync().ConfigureAwait(false);
+    await designer.RunNestedWidgetsAsync().ConfigureAwait(false);
     await designer.RunMediaFieldsAsync(media).ConfigureAwait(false);
     await VerifySemanticReuseAsync(client, token).ConfigureAwait(false);
     await VerifyPerformanceAsync(client, token).ConfigureAwait(false);

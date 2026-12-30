@@ -6,13 +6,12 @@ import { regionRows, regionsOf } from './structure.ts'
 export function validateRegions(
   definition: Blueprint, node: ObjectDraft, path: string[], add: (path: string[], message: string) => void,
 ) {
-  if (definition.kind === 'widget') return
   const layout = node.properties.skeleton
   const regions = regionsOf(definition)
   const rows = layout?.kind === 'array' ? regionRows(definition, layout) : []
-  if (rows.length !== regions.length || new Set(rows.map(row => row.code)).size !== regions.length ||
+  if (definition.kind !== 'widget' && (rows.length !== regions.length || new Set(rows.map(row => row.code)).size !== regions.length ||
     rows.some((row, i) => row.width < 1 || row.width > 12 || !Number.isInteger(row.width) ||
-      (definition.allowLayout === false && (row.code !== regions[i].code || row.width !== regions[i].width)))) {
+      (definition.allowLayout === false && (row.code !== regions[i].code || row.width !== regions[i].width))))) {
     add([...path, 'skeleton'], 'Проверьте порядок и ширину областей.')
   }
 

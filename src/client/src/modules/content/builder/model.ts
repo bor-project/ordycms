@@ -31,6 +31,24 @@ function pin({ publicId, version, required, unique }: ChildRule): ChildRule {
   return { publicId, version, required, unique }
 }
 
+export function acceptsChild(row: BlueprintSummary, parentId?: string): boolean {
+  if (!row.activeVersion || row.publicId === parentId) return false
+  if (parentId && row.activeChildren.includes(parentId)) return false
+  return !row.activeIsPrivate || (!!parentId && !!row.activeAllowedParents?.includes(parentId))
+}
+
+function privacyIssue(draft: Blueprint, catalog: BlueprintSummary[], id: string): string {
+  if (!draft.isPrivate) return ''
+  const parents = draft.allowedParents ?? []
+  if (!parents.length) return 'Выберите хотя бы один разрешённый родительский виджет.'
+  if (parents.length > 128) return 'Оставьте до 128 родительских виджетов.'
+  const available = new Set(catalog.map(row => row.publicId))
+  if (parents.includes(id) || new Set(parents).size !== parents.length || parents.some(parent => !available.has(parent))) {
+    return 'Проверьте список разрешённых родителей. Выберите другие виджеты без повторов.'
+  }
+  return ''
+}
+
 export function toBlueprint(draft: Blueprint, types: FieldType[]): Blueprint {
   const fields = draft.fields.map(field => {
     const type = types.find(item => item.kind === field.kind)
@@ -41,7 +59,8 @@ export function toBlueprint(draft: Blueprint, types: FieldType[]): Blueprint {
     ...region, name: region.name.trim(), children: region.children.map(pin),
   }))
   const { kind, code, name, children, min, max, allowLayout } = draft
-  return { kind, code, name: name.trim(), fields, regions, children: children.map(pin), min, max, allowLayout }
+  const privacy = kind === 'widget' && draft.isPrivate ? { isPrivate: true, allowedParents: draft.allowedParents } : {}
+  return { kind, code, name: name.trim(), fields, regions, children: children.map(pin), min, max, allowLayout, ...privacy }
 }
 
 export function changeField(draft: Blueprint, index: number, next?: FieldDefinition): Blueprint {
@@ -68,8 +87,12 @@ export function blueprintIssue(draft: Blueprint, catalog: BlueprintSummary[], id
   if (!validCode(draft.code, 111)) return 'Начните код API со строчной латинской буквы. Используйте строчные латинские буквы, цифры и подчёркивание.'
   if (draft.kind === 'page' && draft.code === 'path') return 'Код path зарезервирован. Измените код API.'
   if (catalog.some(row => row.code === draft.code && row.publicId !== id)) return 'Код API занят. Выберите другой код.'
-  if (draft.kind === 'widget' && !draft.fields.length) return 'Добавьте хотя бы одно поле.'
-  const used = new Set(draft.kind === 'widget' ? [] : reserved)
+  const widget = draft.kind === 'widget'
+  const regions = draft.regions ?? []
+  if (widget && !draft.fields.length && !regions.length) return 'Добавьте хотя бы одно поле.'
+  const compositionIssue = widget ? privacyIssue(draft, catalog, id) : rulesIssue(draft, draft.kind === 'site')
+  if (compositionIssue) return compositionIssue
+  const used = new Set(widget ? [] : reserved)
   for (const [index, field] of draft.fields.entries()) {
     if (!validLabel(field.name.trim())) return 'Укажите название поля ' + (index + 1) + '.'
     const prefix = '«' + field.name + '». '
@@ -81,24 +104,22 @@ export function blueprintIssue(draft: Blueprint, catalog: BlueprintSummary[], id
     const issue = settingsIssue(field)
     if (issue) return prefix + issue
   }
-  if (draft.kind === 'widget') return ''
-  const childrenIssue = rulesIssue(draft, draft.kind === 'site')
-  if (childrenIssue) return childrenIssue
-  const regions = draft.regions ?? []
-  if (regions.length > 64) return 'Оставьте до 64 областей.'
-  if (regions.length && regions.filter(region => region.code === 'children').length !== 1) {
+  if (regions.length > 64) return widget ? 'Оставьте до 64 списков.' : 'Оставьте до 64 областей.'
+  if (!widget && regions.length && regions.filter(region => region.code === 'children').length !== 1) {
     return 'Код children зарезервирован для основной области. Измените код дополнительной области.'
   }
   for (const region of regions) {
     if (!Number.isInteger(region.width) || region.width < 1 || region.width > 12) return 'Укажите ширину области от 1 до 12 колонок.'
-    if (!validLabel(region.name.trim())) return 'Укажите название области.'
-    if (region.code === 'children') continue
-    const prefix = 'Область «' + region.name + '». '
+    if (!validLabel(region.name.trim())) return widget ? 'Укажите название списка.' : 'Укажите название области.'
+    if (!widget && region.code === 'children') continue
+    const prefix = (widget ? 'Список «' : 'Область «') + region.name + '». '
+    if (widget && ['children', 'skeleton'].includes(region.code)) return prefix + 'Код зарезервирован. Измените его.'
     if (!validCode(region.code, 117)) return prefix + 'Начните код API с буквы. Используйте строчные латинские буквы, цифры и подчёркивание.'
     if (used.has(region.code)) return prefix + 'Код ' + region.code + ' уже занят. Измените его.'
     used.add(region.code)
     const issue = rulesIssue(region)
     if (issue) return prefix + issue
+    if (widget && region.children.some(child => child.publicId === id)) return prefix + 'Нельзя вложить виджет в себя.'
   }
   return ''
 }

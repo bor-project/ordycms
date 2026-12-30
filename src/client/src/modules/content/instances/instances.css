@@ -9,6 +9,10 @@
   display: none;
 }
 
+.fields .instance-form .content-field-label { display: block; }
+html:has(.instance-form) { scrollbar-gutter: stable; }
+html:has(.instance-dialog:modal) { overflow: hidden; }
+
 .instance-dialog {
   width: min(660px, calc(100vw - 24px));
   max-width: none;
@@ -21,6 +25,7 @@
   color: var(--color-text);
   font-size: 14px;
   overscroll-behavior: contain;
+  scroll-padding-bottom: 76px;
   scrollbar-width: thin;
 }
 
@@ -208,6 +213,7 @@
 
 @media (max-width: 440px) {
   .instance-body { padding: 16px; }
+  .instance-dialog { scroll-padding-bottom: 120px; }
   .instance-actions-row {
     grid-template-columns: minmax(0, 1fr);
     padding: 12px 16px;

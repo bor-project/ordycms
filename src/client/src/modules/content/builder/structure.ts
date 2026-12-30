@@ -2,7 +2,7 @@ import type { ArrayDraft, ObjectDraft, ModelSchemaDto } from '../contracts.ts'
 import type { Blueprint, RegionRule } from './contracts.ts'
 
 export function regionsOf(type: Blueprint): RegionRule[] {
-  if (type.kind === 'widget') return []
+  if (type.kind === 'widget') return type.regions ?? []
   const primary = { code: 'children', name: type.kind === 'page' ? 'Содержимое' : 'Страница', width: 12, children: type.children, min: type.min, max: type.max }
   return (type.regions?.length ? type.regions : [primary]).map(region => region.code === 'children'
     ? { ...region, children: type.children, min: type.min, max: type.max } : region)

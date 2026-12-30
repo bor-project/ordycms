@@ -118,6 +118,93 @@ function saved(value: DraftNode, sourceId = 'root'): DraftNode {
   return { kind: value.kind, typeId: value.typeId, sourceId, value: value.value }
 }
 
+test('a widget list preserves defaults and lets each placement create or reuse a static instance', () => {
+  const entry = childRule('entry', true)
+  entry.target.fields.push({ kind: 'text', code: 'question', name: 'Вопрос', required: true, initial: 'Когда?' })
+  const questions = { ...main, code: 'questions', children: [entry] }
+  const blueprint: Blueprint = {
+    code: 'faq', kind: 'widget', name: 'Вопросы и ответы', min: 0, max: 0,
+    fields: [], conditions: [], children: [], regions: [questions],
+  }
+  const model = bindBlueprint({
+    ...schema, designer: { blueprint, types: [], editors: [], areas: [], blocks: [] },
+    types: [
+      objectType('faq', { questions: 'entries' }), type('entries', 'array', 'row'),
+      objectType('row', { entry: entry.typeCode }, ['entry']),
+      objectType(entry.typeCode, { question: 'string' }), type('string', 'text'),
+    ],
+  })
+  const parent = createDraft(model, 'faq')
+  assert.equal(parent.kind, 'object')
+  assert.deepEqual(Object.keys(parent.properties), ['questions'])
+  assert.ok(validateDraft(parent, model).some(issue => issue.path === '/questions'))
+  const placed = newPlacement(model, parent, questions, entry)
+  const original = saved(savePlacement(parent, questions, 0, placed))
+  assert.equal(original.kind, 'object')
+  assert.deepEqual(validateDraft(original, model), [])
+  const row = placements(original, questions)[0]
+  const child = row.child
+  const question = child.properties.question
+  assert.equal(question.kind, 'text')
+  assert.equal(question.value, 'Когда?')
+  const updated = withDraftChanges(question, { ...question, value: 'Где?' })
+  const edited = withDraftChanges(child, { ...child, properties: { question: updated } })
+  const changed = savePlacement(original, questions, 0, { ...row, child: edited })
+  assert.deepEqual(getReplacements(original, changed), [{ path: '/questions/0/entry/question', value: { value: 'Где?' } }])
+  const shared = { publicId: 'ref', name: 'Где?', version: '4', rootValueId: '11', isPublished: true }
+  const promoted = withDraftChanges(child, { ...child, makeStatic: true })
+  const created = savePlacement(original, questions, 0, { ...row, child: promoted })
+  assert.deepEqual(validateDraft(created, model), [])
+  assert.deepEqual(getReplacements(original, created), [{
+    path: '/questions/0/entry', value: { makeStatic: true, properties: { question: { value: 'Когда?' } } },
+  }])
+  const linked = savePlacement(original, questions, 0, { ...row, child: linkInstance(child, shared) })
+  assert.deepEqual(validateDraft(linked, model), [])
+  assert.deepEqual(getReplacements(original, linked), [{
+    path: '/questions/0/entry', value: { instancePublicId: shared.publicId },
+  }])
+  assert.equal(placements(original, questions)[0].child.makeStatic, undefined)
+})
+
+test('two instances of the same widget on a page keep independent settings and child lists', () => {
+  const block = childRule('block')
+  const entry = childRule('entry')
+  const content = { ...main, name: 'Содержимое', children: [block] }
+  const entries = { ...main, code: 'entries', children: [entry] }
+  block.target.fields.push({ kind: 'number', format: 'int', code: 'delay', name: 'Интервал', required: true, initial: '5000' })
+  block.target.regions = [entries]
+  entry.target.fields.push({ kind: 'text', code: 'label', name: 'Подпись', required: true, initial: 'Текст' })
+  const blueprint = { ...page.target, children: [block], regions: [content] }
+  const model = bindBlueprint({
+    ...schema, designer: { blueprint, types: [], editors: [], areas: [], blocks: [] },
+    types: [
+      objectType(blueprint.code, { children: 'blocks' }), type('blocks', 'array', 'slot'),
+      objectType('slot', { block: block.typeCode }, ['block']),
+      objectType(block.typeCode, { delay: 'number', entries: 'rows' }),
+      type('rows', 'array', 'row'), objectType('row', { entry: entry.typeCode }, ['entry']),
+      objectType(entry.typeCode, { label: 'string' }), type('string', 'text'), type('number', 'integer'),
+    ],
+  })
+  const root = createDraft(model, blueprint.code)
+  assert.equal(root.kind, 'object')
+  const left = newPlacement(model, root, content, block)
+  const right = newPlacement(model, root, content, block)
+  const delay = left.child.properties.delay
+  assert.equal(delay.kind, 'integer')
+  const settings = { ...left.child.properties, delay: withDraftChanges(delay, { ...delay, value: '8000' }) }
+  const changed = withDraftChanges(left.child, { ...left.child, properties: settings })
+  const first = newPlacement(model, changed, entries, entry)
+  const filled = savePlacement(changed, entries, 0, first)
+  const one = savePlacement(root, content, 0, { ...left, child: filled })
+  const both = savePlacement(one, content, 1, right)
+  const [a, b] = placements(both, content)
+  assert.deepEqual(toValueInput(a.child).properties?.delay, { value: '8000' })
+  assert.deepEqual(toValueInput(b.child).properties?.delay, { value: '5000' })
+  assert.equal(placements(a.child, entries).length, 1)
+  assert.equal(placements(b.child, entries).length, 0)
+  assert.equal(block.target.fields[0].initial, '5000')
+})
+
 function nestedSite() {
   const vote = childRule('vote', true, true)
   vote.target.fields.push({ kind: 'text', code: 'question', name: 'Вопрос', required: true, initial: 'Какой раздел выбрать?' })

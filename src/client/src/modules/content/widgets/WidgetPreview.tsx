@@ -1,4 +1,5 @@
-import { useId, useState } from 'react'
+import { lazy, Suspense, useId, useState } from 'react'
+import type { Blueprint } from '../builder/contracts.ts'
 import { CloseIcon } from '../../../ui/icons.tsx'
 import { slug } from '../fields/contracts.ts'
 import type { FieldDefinition } from '../fields/contracts.ts'
@@ -12,7 +13,10 @@ import { isSupportedDecimal, parseExactNumber } from '../numeric.ts'
 import type { WidgetMember } from './contracts.ts'
 import './preview.css'
 
+const WidgetListCheck = lazy(() => import('./WidgetListCheck.tsx'))
+
 interface Props {
+  blueprint?: Blueprint
   members: WidgetMember[]
 }
 
@@ -151,12 +155,16 @@ function Samples({ members }: Props) {
   </div>
 }
 
-export function WidgetPreview({ members }: Props) {
+export function WidgetPreview({ members, blueprint }: Props) {
   const [revision, setRevision] = useState(0)
-  if (!members.length) return <p>В виджете пока нет полей.</p>
+  const lists = blueprint?.kind === 'widget' ? blueprint.regions ?? [] : []
+  if (!members.length && !lists.length) return <p>В виджете пока нет полей.</p>
   const key = members.map(item => item.publicId + '@' + item.version).join('/') + ':' + revision
-  return <div className="field-stack">
-    <Samples key={key} members={members} />
+  return <div className="field-stack" key={key}>
+    {!!members.length && <Samples members={members} />}
+    {lists.map(region => <Suspense key={region.code} fallback={<p role="status">Загрузка…</p>}>
+      <WidgetListCheck region={region} />
+    </Suspense>)}
     <button type="button" className="field-button" onClick={() => setRevision(revision + 1)}>Очистить пробные значения</button>
   </div>
 }

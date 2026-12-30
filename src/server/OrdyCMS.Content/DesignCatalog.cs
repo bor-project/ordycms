@@ -50,7 +50,8 @@ internal static class DesignCatalog
         ContentDbContext database,
         HashSet<(Guid PublicId, string Version)> pins,
         string message,
-        CancellationToken token)
+        CancellationToken token,
+        bool failOnContention = false)
     {
         if (pins.Count == 0)
         {
@@ -58,11 +59,27 @@ internal static class DesignCatalog
         }
 
         var ids = pins.Select(pin => pin.PublicId).Distinct().ToArray();
-        var command = (FormattableString)$"""
-            SELECT pg_advisory_xact_lock_shared(id)
-            FROM content.model_definition WHERE public_id = ANY({ids}) ORDER BY id
-            """;
-        await database.Database.ExecuteSqlAsync(command, token).ConfigureAwait(false);
+        if (failOnContention)
+        {
+            var command = (FormattableString)$"""
+                SELECT pg_try_advisory_xact_lock_shared(id) AS "Value"
+                FROM content.model_definition WHERE public_id = ANY({ids}) ORDER BY id
+                """;
+            var locks = await database.Database.SqlQuery<bool>(command).ToArrayAsync(token).ConfigureAwait(false);
+            if (locks.Contains(false))
+            {
+                throw new ContentRequestException(ContentError.Conflict,
+                    "Вложенный виджет сейчас изменяется. Повторите сохранение через несколько секунд.");
+            }
+        }
+        else
+        {
+            var command = (FormattableString)$"""
+                SELECT pg_advisory_xact_lock_shared(id)
+                FROM content.model_definition WHERE public_id = ANY({ids}) ORDER BY id
+                """;
+            await database.Database.ExecuteSqlAsync(command, token).ConfigureAwait(false);
+        }
         var rows = await database.ModelDefinitions.AsNoTracking().Where(model => ids.Contains(model.PublicId))
             .Select(model => new
             {

@@ -32,6 +32,8 @@ export function RegionList({ region, node, issues, disabled, focusIndex, onChang
   const available = availableTypes(region, entries)
   const prefix = '/' + region.code
   const warnings = issues.filter(issue => issue.path === prefix)
+  const singleRequired = !entries.length && region.min === 1 && region.children.length === 1 && region.children[0].required
+  const messages = singleRequired ? warnings.slice(0, 1) : warnings
   useEffect(() => {
     if (focusIndex === undefined || !focus.current) return
     focus.current.scrollIntoView({ block: 'center' })
@@ -79,7 +81,7 @@ export function RegionList({ region, node, issues, disabled, focusIndex, onChang
         {issue && <p className="content-field-error" role="alert">{issue.message}</p>}
       </div>
     })}
-    {warnings.map(issue => <p role="alert" key={issue.message} className="content-field-error">{issue.message}</p>)}
+    {messages.map(issue => <p role="alert" key={issue.message} className="content-field-error">{issue.message}</p>)}
     {available.length > 0 && <button type="button" className="content-editor-button" disabled={disabled}
       aria-label={'Добавить в область ' + region.name} onClick={() => onOpen(entries.length)}>Добавить</button>}
   </div>

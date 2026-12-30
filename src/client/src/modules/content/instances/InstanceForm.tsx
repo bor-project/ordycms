@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { ContentFields } from '../components/ContentFields.tsx'
-import { InstanceSkeleton } from '../builder/Skeleton.tsx'
+import { InstanceSkeleton, Skeleton } from '../builder/Skeleton.tsx'
 import type { Blueprint, RegionRule } from '../builder/contracts.ts'
 import type { DraftIssue, ModelSchemaDto, ObjectDraft } from '../contracts.ts'
 import { RegionList } from './RegionList.tsx'
@@ -40,15 +40,17 @@ function visibleSchema(schema: ModelSchemaDto, typeId: string, blueprint: Bluepr
 
 export function InstanceForm({ schema, blueprint, node, issues, disabled, sessionKey, focus, onChange, onOpen, onBusyChange }: Props) {
   const fields = useMemo(() => visibleSchema(schema, node.typeId, blueprint), [schema, node.typeId, blueprint])
+  function render(region: RegionRule) {
+    return <RegionList node={node} region={region} issues={issues} disabled={disabled}
+      focusIndex={region.code === focus?.region ? focus.index : undefined}
+      onChange={onChange} onOpen={(index, entry) => onOpen(region, index, entry)} />
+  }
   return <div className="instance-form">
     {fields && <ContentFields value={node} schema={fields} issues={issues} disabled={disabled}
       onBusyChange={onBusyChange} sessionKey={sessionKey}
       onChange={next => { if (next.kind === 'object') onChange(next) }} />}
-    {blueprint.kind !== 'widget' && <InstanceSkeleton blueprint={blueprint} node={node}
-      onChange={onChange} disabled={disabled} render={region => (
-        <RegionList node={node} region={region} issues={issues} disabled={disabled}
-          focusIndex={region.code === focus?.region ? focus.index : undefined}
-          onChange={onChange} onOpen={(index, entry) => onOpen(region, index, entry)} />
-      )} />}
+    {blueprint.kind === 'widget'
+      ? !!blueprint.regions?.length && <Skeleton regions={blueprint.regions} render={render} />
+      : <InstanceSkeleton blueprint={blueprint} node={node} onChange={onChange} disabled={disabled} render={render} />}
   </div>
 }

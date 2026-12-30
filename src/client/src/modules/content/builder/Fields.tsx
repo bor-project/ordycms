@@ -7,7 +7,6 @@ import { reorder } from '../schema/designer.ts'
 import { dragProps } from '../schema/interactions.ts'
 import type { Blueprint, FieldControl, FieldTab, FieldType } from './contracts.ts'
 import { editSetting, fieldLayout, fieldTypeIssue } from './field-controls.ts'
-import { changeField } from './model.ts'
 import './field-controls.css'
 
 interface EditorProps {
@@ -131,10 +130,17 @@ const typeIcons: Partial<Record<FieldType['kind'], string>> = {
 interface FieldPickerProps {
   types: FieldType[]
   onPick: (type: FieldType) => void
+  onList?: () => void
 }
 
-export function FieldPicker({ types, onPick }: FieldPickerProps) {
+export function FieldPicker({ types, onPick, onList }: FieldPickerProps) {
   return <div className="builder-field-picker builder-form">
+    {onList && <button type="button" onClick={onList}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3 4h7v7H3zM3 15h7v5H3zM13 5h8M13 10h8M13 16h8M13 20h8" />
+      </svg>
+      Список виджетов
+    </button>}
     {types.map(type => <button key={type.kind} type="button" onClick={() => onPick(type)}>
       {Object.hasOwn(typeIcons, type.kind)
         ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"
@@ -145,29 +151,58 @@ export function FieldPicker({ types, onPick }: FieldPickerProps) {
   </div>
 }
 
+export type FieldSelection = { kind: 'field' | 'region'; index: number }
+
 interface FieldsProps {
   draft: Blueprint
   types: FieldType[]
   change: (draft: Blueprint) => void
-  selected: number | null
-  select: (index: number | null) => void
+  selected: FieldSelection | null
+  select: (next: FieldSelection | null) => void
   choose: () => void
 }
 
 export function Fields({ draft, types, change, selected, select, choose }: FieldsProps) {
   const { fields } = draft
+  const lists = draft.kind === 'widget' ? draft.regions ?? [] : []
 
-  function update(next: Blueprint) {
-    change(next)
-    if (selected === null) return
-    const index = next.fields.indexOf(fields[selected])
-    const remaining = index < 0 ? Math.min(selected, next.fields.length - 1) : index
-    if (remaining !== selected) select(remaining < 0 ? null : remaining)
-  }
+  function rows<T extends { code: string; name: string }>(
+    kind: FieldSelection['kind'], entries: T[], describe: (item: T) => { name: string; required: boolean },
+    replace: (items: T[]) => Blueprint,
+  ) {
+    function update(items: T[]) {
+      change(replace(items))
+      if (selected?.kind !== kind) return
+      const index = items.indexOf(entries[selected.index])
+      const remaining = index < 0 ? Math.min(selected.index, items.length - 1) : index
+      if (remaining !== selected.index) select(remaining < 0 ? null : { kind, index: remaining })
+    }
 
-  function move(from: number, to: number) {
-    if (from < 0 || from >= fields.length || to < 0 || to >= fields.length) return
-    update({ ...draft, fields: reorder(fields, from, to) })
+    function move(from: number, to: number) {
+      if (to < 0 || to >= entries.length) return
+      update(reorder(entries, from, to))
+    }
+
+    return entries.map((entry, index) => {
+      const type = describe(entry)
+      const title = entry.name || (kind === 'region' ? 'Новый список' : 'Новое поле')
+      return <li key={kind + index} className="builder-field-row"
+        {...dragProps(kind, String(index), from => move(Number(from), index))}>
+        <button type="button" className="builder-field-select" aria-controls="type-inspector"
+          aria-pressed={selected?.kind === kind && selected.index === index} onClick={() => select({ kind, index })}>
+          <strong>{title}{type.required && ' *'}</strong>
+          <code>{entry.code}</code><small>{type.name}</small>
+        </button>
+        <div className="builder-field-tools">
+          <button type="button" className="field-icon" disabled={index === 0} title="Выше"
+            aria-label={'Переместить выше «' + title + '»'} onClick={() => move(index, index - 1)}>↑</button>
+          <button type="button" className="field-icon" disabled={index === entries.length - 1} title="Ниже"
+            aria-label={'Переместить ниже «' + title + '»'} onClick={() => move(index, index + 1)}>↓</button>
+          <button type="button" className="field-icon" title="Убрать" aria-label={'Убрать «' + title + '»'}
+            onClick={() => update(entries.toSpliced(index, 1))}><CloseIcon /></button>
+        </div>
+      </li>
+    })
   }
 
   return <section className="field-stack builder-fields">
@@ -176,27 +211,13 @@ export function Fields({ draft, types, change, selected, select, choose }: Field
       <button type="button" className="field-button" aria-label="Добавить поле"
         aria-controls="type-inspector" onClick={choose}>Добавить</button>
     </div>
-    {!fields.length ? <p>Нет полей</p> : <ol>
-      {fields.map((field, index) => {
-        const type = types.find(item => item.kind === field.kind)
-        const title = field.name || 'Новое поле'
-        return <li key={index} className="builder-field-row"
-          {...dragProps('field', String(index), from => move(Number(from), index))}>
-          <button type="button" className="builder-field-select" aria-controls="type-inspector"
-            aria-pressed={selected === index} onClick={() => select(index)}>
-            <strong>{title}{field.required && ' *'}</strong>
-            <code>{field.code}</code><small>{type?.name ?? field.kind}</small>
-          </button>
-          <div className="builder-field-tools">
-            <button type="button" className="field-icon" disabled={index === 0} title="Выше"
-              aria-label={'Переместить выше «' + title + '»'} onClick={() => move(index, index - 1)}>↑</button>
-            <button type="button" className="field-icon" disabled={index === fields.length - 1} title="Ниже"
-              aria-label={'Переместить ниже «' + title + '»'} onClick={() => move(index, index + 1)}>↓</button>
-            <button type="button" className="field-icon" title="Убрать" aria-label={'Убрать «' + title + '»'}
-              onClick={() => update(changeField(draft, index))}><CloseIcon /></button>
-          </div>
-        </li>
-      })}
+    {!fields.length && !lists.length ? <p>Нет полей</p> : <ol>
+      {rows('field', fields, field => ({
+        name: types.find(item => item.kind === field.kind)?.name ?? field.kind, required: !!field.required,
+      }), fields => ({ ...draft, fields }))}
+      {rows('region', lists, list => ({
+        name: 'Список виджетов', required: list.min > 0 || list.children.some(item => item.required),
+      }), regions => ({ ...draft, regions }))}
     </ol>}
   </section>
 }

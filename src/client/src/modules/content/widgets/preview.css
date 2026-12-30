@@ -5,3 +5,5 @@
 .widget-flag label { cursor: pointer; }
 .widget-samples p, .widget-samples .field-check-error { font-size: 13px; }
 .widget-list h2 { font-size: 14px; }
+.widget-list-check, .widget-list-entry { border-top: 1px solid var(--color-border); padding-top: 16px; }
+.widget-list-entry > .field-line .field-actions { gap: 2px; }

@@ -55,10 +55,10 @@ internal static class InstancePublication
         long revisionId,
         CancellationToken token)
     {
-        var roots = database.ContentRoots.Where(root => root.ContentRevisionId == revisionId);
-        var references = database.InstanceReferences.AsNoTracking();
-        var links = Placements(roots, references);
-        var ids = await links.Select(row => row.TargetId).Distinct().ToArrayAsync(token).ConfigureAwait(false);
+        var reachable = RevisionGraph.Values(database, revisionId);
+        var ids = await database.InstanceReferences.AsNoTracking()
+            .Where(link => reachable.Contains(link.DataValueId))
+            .Select(link => link.TargetContentItemId).Distinct().ToArrayAsync(token).ConfigureAwait(false);
         var legacy = await LegacyReferences.TargetsAsync(database, revisionId, token).ConfigureAwait(false);
         if (ids.Length == 0 && legacy.Length == 0)
         {
@@ -89,7 +89,17 @@ internal static class InstancePublication
                 || includeDrafts && root.ContentRevision.Version == root.ContentRevision.ContentItem.ContentRevisions
                     .Max(revision => revision.Version));
         var references = database.InstanceReferences.AsNoTracking().Where(row => row.TargetContentItemId == itemId);
-        var links = Placements(roots, references);
+        var placements = Placements(database, itemId);
+        var lists = from root in roots
+                    join placement in placements on root.ContentRevisionId equals placement.RevisionId
+                    select new Placement
+                    {
+                        RevisionId = root.ContentRevisionId,
+                        TargetId = placement.TargetId,
+                        Page = placement.Page,
+                        Slot = placement.Slot
+                    };
+        var links = LegacySlots(roots, references).Concat(lists);
         var owners = await LegacyReferences.OwnerRevisionsAsync(database, itemId, token).ConfigureAwait(false);
         if (owners.Length == 0)
         {
@@ -105,7 +115,32 @@ internal static class InstancePublication
         return links.Concat(older);
     }
 
-    private static IQueryable<Placement> Placements(
+    private static IQueryable<Placement> Placements(ContentDbContext database, long itemId)
+    {
+        const string sql = """
+            WITH RECURSIVE owners(value_id, path) AS (
+                SELECT data_value_id, ''::text
+                FROM content.instance_reference
+                WHERE target_content_item_id = {0}
+                UNION ALL
+                SELECT parent.object_value_id, field.code || ':' || list.position ||
+                    CASE WHEN child.path = '' THEN '' ELSE '/' || child.path END
+                FROM owners child
+                JOIN content.object_member entry ON entry.member_value_id = child.value_id
+                JOIN content.array_item list ON list.item_value_id = entry.object_value_id
+                JOIN content.object_member parent ON parent.member_value_id = list.array_value_id
+                JOIN content.property_definition field ON field.id = parent.property_definition_id
+            )
+            SELECT root.content_revision_id AS "RevisionId", {0}::bigint AS "TargetId",
+                NULL::text AS "Page", owners.path AS "Slot"
+            FROM owners
+            JOIN content.content_root root ON root.root_value_id = owners.value_id
+            WHERE owners.path <> ''
+            """;
+        return database.Database.SqlQueryRaw<Placement>(sql, itemId);
+    }
+
+    private static IQueryable<Placement> LegacySlots(
         IQueryable<ContentRoot> roots,
         IQueryable<InstanceReference> references)
     {
@@ -135,33 +170,7 @@ internal static class InstancePublication
                          Page = page.Code,
                          Slot = slot.PropertyDefinition.Code
                      };
-        var rows = from child in children
-                   from row in child.MemberValue.ArrayItemArrayValues
-                   from member in row.ItemValue.ObjectMemberObjectValues
-                   select new { child.ContentRevisionId, child.Code, row.Position, member.MemberValueId, member.MemberValue };
-        var inline = from row in rows
-                     join target in references on row.MemberValueId equals target.DataValueId
-                     select new Placement
-                     {
-                         RevisionId = row.ContentRevisionId,
-                         TargetId = target.TargetContentItemId,
-                         Page = null,
-                         Slot = row.Code + ":" + row.Position.ToString()
-                     };
-        var embedded = from page in rows
-                       where page.Code == "children"
-                       from groupMember in page.MemberValue.ObjectMemberObjectValues
-                       from item in groupMember.MemberValue.ArrayItemArrayValues
-                       from member in item.ItemValue.ObjectMemberObjectValues
-                       join target in references on member.MemberValueId equals target.DataValueId
-                       select new Placement
-                       {
-                           RevisionId = page.ContentRevisionId,
-                           TargetId = target.TargetContentItemId,
-                           Page = page.Position.ToString(),
-                           Slot = groupMember.PropertyDefinition.Code + ":" + item.Position.ToString()
-                       };
-        return direct.Concat(nested).Concat(inline).Concat(embedded);
+        return direct.Concat(nested);
     }
 
     internal sealed record Placement

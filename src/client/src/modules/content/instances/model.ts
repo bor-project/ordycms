@@ -41,11 +41,15 @@ export function placements(parent: ObjectDraft, region: RegionRule): Placement[]
 }
 
 export function availableTypes(region: RegionRule, items: readonly Placement[]) {
-  if (items.length >= region.max) return []
-  const selected = new Set(items.map(item => item.rule.publicId))
   const rules = region.children.filter(resolved)
+  return allowedChoices(rules, items.map(item => item.rule.publicId), region.max)
+}
+
+export function allowedChoices<T extends ChildRule>(rules: T[], selectedIds: string[], max: number) {
+  if (selectedIds.length >= max) return []
+  const selected = new Set(selectedIds)
   const missing = rules.filter(rule => rule.required && !selected.has(rule.publicId))
-  if (missing.length >= region.max - items.length) return missing
+  if (missing.length >= max - selectedIds.length) return missing
   return rules.filter(rule => !rule.unique || !selected.has(rule.publicId))
 }
 

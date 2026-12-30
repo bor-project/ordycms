@@ -71,22 +71,34 @@ internal sealed class BlueprintGraph
         {
             var original = designer.Blueprint!;
             var aliases = new Dictionary<string, string> { [original.Code] = typeCode };
-            var regions = original.Regions?.Select(region =>
-            {
-                var rules = region.Children.Select(Map).ToArray();
-                return region with { Children = rules };
-            }).ToArray();
-            var children = original.Children.Select(Map).ToArray();
-            target = original with { Children = children, Regions = regions };
+            var mapped = new Dictionary<string, Blueprint>();
+            target = MapTarget(original);
             _targets.Add(id, target);
             Project(designer, schema, aliases);
 
+            Blueprint MapTarget(Blueprint source)
+            {
+                var children = source.Children.Select(Map).ToArray();
+                var regions = source.Regions?.Select(region =>
+                {
+                    var rules = region.Children.Select(Map).ToArray();
+                    return region with { Children = rules };
+                }).ToArray();
+                return source with { Children = children, Regions = regions };
+            }
+
             ChildRule Map(ChildRule child)
             {
-                var nested = child.TypeCode!.TrimEnd('_');
+                var sourceCode = child.TypeCode!;
+                var nested = sourceCode.TrimEnd('_');
                 var alias = Alias(nested);
-                aliases[child.TypeCode] = alias;
-                return child with { TypeCode = alias };
+                aliases[sourceCode] = alias;
+                if (!mapped.TryGetValue(sourceCode, out var projection))
+                {
+                    projection = MapTarget(child.Target!);
+                    mapped.Add(sourceCode, projection);
+                }
+                return child with { TypeCode = alias, Target = projection };
             }
         }
         return rule with { TypeCode = typeCode, Target = target };

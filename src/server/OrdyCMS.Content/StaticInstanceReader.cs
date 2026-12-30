@@ -50,7 +50,7 @@ internal sealed class StaticInstanceReader : IStaticInstanceReader
             && (code == null || (marker.ContentRevision.RevisionLayout!.SharedType ?? marker.ContentRevision.TypeDefinition.Code) == code))
             .OrderByDescending(marker => marker.ContentRevision.ContentItemId)
             .ThenByDescending(marker => marker.ContentRevision.Version);
-        return await DescribeAsync(query, token).ConfigureAwait(false);
+        return await DescribeAsync(database, query, token).ConfigureAwait(false);
     }
 
     internal static async Task<Dictionary<Guid, StaticInstanceDto>> ResolveAsync(
@@ -64,33 +64,58 @@ internal sealed class StaticInstanceReader : IStaticInstanceReader
         }
         var query = InstancePublication.Published(database)
             .Where(marker => ids.Contains(marker.ContentRevision.ContentItem.PublicId));
-        var results = await DescribeAsync(query, token).ConfigureAwait(false);
+        var results = await DescribeAsync(database, query, token).ConfigureAwait(false);
         return results.ToDictionary(row => row.PublicId);
     }
 
     private static async Task<StaticInstanceDto[]> DescribeAsync(
+        ContentDbContext database,
         IQueryable<StaticInstance> instances,
         CancellationToken token)
     {
+        var widgetPrefix = BlueprintCompiler.ModelPrefix("widget");
         var rows = await instances.Select(marker => marker.ContentRevision).Select(revision => new
         {
             revision.ContentItem.PublicId,
-            Name = revision.RevisionLayout!.Name ?? revision.ContentRoot!.RootValue.ObjectMemberObjectValues
+            revision.ModelVersionId,
+            IsWidget = revision.ModelVersion.ModelDefinition.Code.StartsWith(widgetPrefix),
+            revision.RevisionLayout!.Name,
+            Texts = revision.ContentRoot!.RootValue.ObjectMemberObjectValues
                 .Where(member => member.MemberValue.LiteralValue!.LiteralText != null
                     && member.MemberValue.LiteralValue.LiteralText.Value.Trim() != "")
                 .OrderByDescending(member => member.PropertyDefinition.Code == "site_name")
                 .ThenByDescending(member => member.PropertyDefinition.Code == "title" || member.PropertyDefinition.Code == "name")
                 .ThenBy(member => member.PropertyDefinitionId)
-                .Select(member => member.MemberValue.LiteralValue!.LiteralText!.Value.Trim().Substring(0, 160))
-                .FirstOrDefault(),
+                .Select(member => new
+                {
+                    member.PropertyDefinition.Code,
+                    Text = member.MemberValue.LiteralValue!.LiteralText!.Value.Trim().Substring(0, 160)
+                }).ToArray(),
             revision.Version,
             revision.ContentRoot!.RootValueId,
             IsPublished = revision.Id == revision.ContentItem.ContentActivations.OrderByDescending(row => row.Sequence)
                 .Select(row => row.ContentRevisionId).FirstOrDefault()
         }).ToArrayAsync(token).ConfigureAwait(false);
-        return rows.DistinctBy(row => row.PublicId).Select(row =>
+        var visible = rows.DistinctBy(row => row.PublicId).ToArray();
+        var ids = visible.Where(row => row.IsWidget && row.Name == null && row.Texts.Length > 0)
+            .Select(row => row.ModelVersionId).Distinct().ToArray();
+        var designs = await DesignStore.ReadDesignsAsync<Designer>(database, ids, token).ConfigureAwait(false);
+        var labels = designs.ToDictionary(pair => pair.Key, pair => pair.Value.Blueprint!.Fields
+            .Where(field => !field.Hidden && !field.HideEditor && field.Kind is "text" or "email" or "slug")
+            .Select(field => field.Code).ToArray());
+        return visible.Select(row =>
         {
-            var name = row.Name ?? $"Экземпляр {row.PublicId.ToString("D")[..8]}";
+            var name = row.Name;
+            if (name == null && labels.TryGetValue(row.ModelVersionId, out var fields))
+            {
+                var values = row.Texts.ToDictionary(text => text.Code, text => text.Text);
+                name = fields.Select(values.GetValueOrDefault).FirstOrDefault(text => text != null);
+            }
+            else if (!row.IsWidget)
+            {
+                name ??= row.Texts.FirstOrDefault()?.Text;
+            }
+            name ??= $"Экземпляр {row.PublicId.ToString("D")[..8]}";
             var version = ContentIdentifiers.Format(row.Version);
             var root = ContentIdentifiers.Format(row.RootValueId);
             return new StaticInstanceDto(row.PublicId, name, version, root, row.IsPublished);
@@ -129,17 +154,15 @@ internal sealed class StaticInstanceReader : IStaticInstanceReader
         {
             var version = ContentIdentifiers.Format(row.Version);
             var design = designs.GetValueOrDefault(row.ModelVersionId);
-            var primaryPage = design?.Blueprint?.Kind == "site" && row.Page is null
-                && row.Slot?.StartsWith("children:", StringComparison.Ordinal) == true;
             if (design?.Blueprint is { } blueprint)
             {
-                var page = primaryPage ? row.Slot!["children:".Length..] : row.Page;
-                var position = primaryPage ? null : row.Slot;
+                var path = row.Slot?.Split('/') ?? [];
+                var primary = blueprint.Kind == "site" && path.Length > 0
+                    && path[0].StartsWith("children:", StringComparison.Ordinal);
+                var page = primary ? path[0]["children:".Length..] : null;
+                var position = primary ? path.Length == 1 ? null : string.Join('/', path, 1, path.Length - 1) : row.Slot;
                 var pageTitle = int.TryParse(page, out var index) ? $"Страница {index + 1}" : null;
-                var part = position?.Split(':');
-                var region = page is null ? blueprint.Regions?.FirstOrDefault(area => area.Code == part?[0]) : null;
-                var regionName = region?.Name ?? "Виджет";
-                var title = part?.Length == 2 && int.TryParse(part[1], out var order) ? $"{regionName} {order + 1}" : null;
+                var title = PlacementTitle(blueprint, path, primary);
                 var owner = row.Name ?? blueprint.Name;
                 return new InstanceUsageDto(row.PublicId, version, owner, page, position, pageTitle, title, row.IsPublished);
             }
@@ -153,5 +176,35 @@ internal sealed class StaticInstanceReader : IStaticInstanceReader
             var label = slot?.Label ?? slotCode;
             return new InstanceUsageDto(row.PublicId, version, name, pageCode, slotCode, node?.Label, label, row.IsPublished);
         }).ToArray();
+    }
+
+    private static string? PlacementTitle(
+        Blueprint root,
+        string[] path,
+        bool skipPage)
+    {
+        var labels = new List<string>();
+        var current = new[] { root };
+        foreach (var segment in path)
+        {
+            var location = segment.Split(':');
+            if (location.Length != 2 || !int.TryParse(location[1], out var order))
+            {
+                return null;
+            }
+            var matches = current.SelectMany(BlueprintValues.Regions)
+                .Where(region => region.Code == location[0]).ToArray();
+            if (!skipPage)
+            {
+                var names = matches.Select(region => region.Name).Distinct().ToArray();
+                var label = names.Length == 1 ? names[0] : "Виджет";
+                var title = $"{label} {order + 1}";
+                labels.Add(title);
+            }
+            skipPage = false;
+            current = matches.SelectMany(region => region.Children)
+                .DistinctBy(rule => rule.TypeCode).Select(rule => rule.Target!).ToArray();
+        }
+        return labels.Count == 0 ? null : string.Join(" / ", labels);
     }
 }

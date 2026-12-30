@@ -3,12 +3,14 @@ import type { ReactNode } from 'react'
 import { CloseIcon } from '../../../ui/icons.tsx'
 import { slug } from '../fields/contracts.ts'
 import type { Blueprint, BlueprintSummary, FieldType } from './contracts.ts'
-import { Fields, FieldPicker, FieldSettings } from './Fields.tsx'
+import { Parents } from './Parents.tsx'
+import { Fields, FieldPicker, FieldSettings, type FieldSelection } from './Fields.tsx'
 import { changeField, newField } from './model.ts'
-import { editableRegions, initialRegion } from './region-editor.ts'
+import { appendRegion, editableRegions, initialRegion } from './region-editor.ts'
 import { Regions, RegionSettings } from './Regions.tsx'
 
 interface Props {
+  id: string
   draft: Blueprint
   change: (draft: Blueprint) => void
   creating: boolean
@@ -20,7 +22,7 @@ interface Props {
   actions: ReactNode
 }
 
-type Selection = { kind: 'field' | 'region'; index: number } | { kind: 'picker' } | null
+type Selection = FieldSelection | { kind: 'picker' | 'parents' } | null
 
 function initialSelection(draft: Blueprint, focus: string): Selection {
   const index = initialRegion(draft, focus)
@@ -63,7 +65,7 @@ function Inspector({ label, title, subtitle, dialog, close, children }: Inspecto
   </aside>
 }
 
-export function Composition({ draft, change, creating, types, widgets, pages, back, focus, actions }: Props) {
+export function Composition({ id, draft, change, creating, types, widgets, pages, back, focus, actions }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const [compact, setCompact] = useState(false)
   const [selection, setSelected] = useState<Selection>()
@@ -81,10 +83,13 @@ export function Composition({ draft, change, creating, types, widgets, pages, ba
   const field = selected?.kind === 'field' ? draft.fields[selected.index] : undefined
   const type = field && types.find(item => item.kind === field.kind)
   const region = selected?.kind === 'region' ? editableRegions(draft)[selected.index] : undefined
-  const title = field ? field.name || 'Новое поле' : region ? region.name || 'Область' : 'Выберите тип'
-  const subtitle = field ? type?.name ?? field.kind : region ? 'Область' : ''
+  const widget = draft.kind === 'widget'
+  const parents = selected?.kind === 'parents'
+  const title = parents ? 'Разрешённые родители' : field ? field.name || 'Новое поле'
+    : region ? region.name || (widget ? 'Новый список' : 'Область') : 'Выберите тип'
+  const subtitle = field ? type?.name ?? field.kind : region ? widget ? 'Список виджетов' : 'Область' : ''
   const open = !!selected
-  const label = region ? 'Настройки области' : selected?.kind === 'picker' ? title : 'Настройки поля'
+  const label = parents || selected?.kind === 'picker' ? title : region && !widget ? 'Настройки области' : 'Настройки поля'
 
   function close() {
     const trigger = container.current?.querySelector<HTMLButtonElement>('.builder-work [aria-pressed=true]')
@@ -119,6 +124,10 @@ export function Composition({ draft, change, creating, types, widgets, pages, ba
   }
 
   const selectRegion = (index: number) => select({ kind: 'region', index })
+  function addList() {
+    change(appendRegion(draft))
+    selectRegion(draft.regions?.length ?? 0)
+  }
   return <div ref={container} className="builder-composition">
     <div className="builder-work field-stack">
       <div className="field-pair">
@@ -131,19 +140,37 @@ export function Composition({ draft, change, creating, types, widgets, pages, ba
         <label>Код API<input maxLength={111} spellCheck={false} readOnly={!creating} value={draft.code}
           onChange={event => change({ ...draft, code: event.target.value })} /></label>
       </div>
+      {widget && <div className="builder-privacy">
+        <label className="field-check">
+          <input type="checkbox" checked={!!draft.isPrivate} onChange={event => {
+            const isPrivate = event.target.checked
+            change({ ...draft, isPrivate })
+            if (isPrivate) select({ kind: 'parents' })
+            else if (parents) select(null)
+          }} />
+          Приватный
+        </label>
+        {draft.isPrivate && <button type="button" className="field-link" aria-label="Разрешённые родители" aria-controls="type-inspector"
+          aria-pressed={parents} onClick={() => select({ kind: 'parents' })}>
+          Разрешённые родители
+          {!!draft.allowedParents?.length && <small>{widgets.filter(row => draft.allowedParents?.includes(row.publicId))
+            .map(row => row.name).join(', ')}</small>}
+        </button>}
+      </div>}
       <Fields draft={draft} types={types} change={change}
-        selected={selected?.kind === 'field' ? selected.index : null}
-        select={index => select(index === null ? null : { kind: 'field', index })}
-        choose={() => select({ kind: 'picker' })} />
+        selected={selected?.kind === 'field' || selected?.kind === 'region' ? selected : null}
+        select={select} choose={() => select({ kind: 'picker' })} />
       {draft.kind !== 'widget' && <Regions draft={draft} change={change}
         selected={selected?.kind === 'region' ? selected.index : null} select={selectRegion} />}
       {actions}
     </div>
     {selected && <Inspector dialog={compact} label={label} title={title} subtitle={subtitle} close={close}>
-      {selected.kind === 'picker' && <FieldPicker types={types} onPick={add} />}
+      {parents && <Parents id={id} draft={draft} change={change} widgets={widgets} />}
+      {selected.kind === 'picker' && <FieldPicker types={types} onPick={add}
+        onList={widget && (draft.regions?.length ?? 0) < 64 ? addList : undefined} />}
       {selected.kind === 'field' && field && <FieldSettings key={selected.index} field={field} type={type}
         change={next => change(changeField(draft, selected.index, next))} />}
-      {selected.kind === 'region' && region && <RegionSettings key={selected.index} draft={draft} index={selected.index}
+      {selected.kind === 'region' && region && <RegionSettings key={selected.index} id={id} draft={draft} index={selected.index}
         widgets={widgets} pages={pages} back={back} focus={focus} change={change} select={selectRegion} />}
     </Inspector>}
   </div>

@@ -3,7 +3,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization.Metadata;
 using Microsoft.EntityFrameworkCore;
+using OrdyCMS.Content.Contracts;
 using OrdyCMS.Data.Context;
 using OrdyCMS.Data.Entity;
 
@@ -11,7 +13,21 @@ namespace OrdyCMS.Content;
 
 internal static class DesignStore
 {
-    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { MaxDepth = 128 };
+    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    {
+        MaxDepth = 128,
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { ReadLegacyChildRules } }
+    };
+
+    private static void ReadLegacyChildRules(JsonTypeInfo type)
+    {
+        if (type.Type != typeof(ChildRule))
+        {
+            return;
+        }
+        var legacyFlag = type.CreateJsonPropertyInfo(typeof(bool), "allowStatic");
+        type.Properties.Add(legacyFlag);
+    }
 
     public static async Task<T?> ReadDesignAsync<T>(
         ContentDbContext database,

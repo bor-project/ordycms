@@ -45,8 +45,12 @@ internal sealed class BlueprintReader : IBlueprintReader
             var active = row.Active?.Blueprint;
             var children = Children(latest);
             var activeChildren = Children(active);
+            var parents = latest.AllowedParents ?? [];
+            var activeParents = active?.AllowedParents ?? [];
+            var activeIsPrivate = active?.IsPrivate ?? false;
             return new BlueprintSummary(row.PublicId, latest.Code, latest.Name, row.LatestVersion,
-                row.ActiveVersion, row.ActiveSequence, active?.Name, children, activeChildren);
+                row.ActiveVersion, row.ActiveSequence, active?.Name, children, activeChildren,
+                latest.IsPrivate, parents, activeIsPrivate, activeParents);
         }).ToArray();
     }
 

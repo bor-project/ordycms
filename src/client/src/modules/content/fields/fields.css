@@ -39,6 +39,11 @@
 .field-success { color: var(--color-accent); font-weight: 550; }
 .field-actions, .field-line, .field-open { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
 .field-line { justify-content: space-between; }
+.type-catalog-tools { align-items: stretch; }
+.type-catalog-tools input { flex: 1 1 230px; }
+@media (max-width: 480px) {
+  .type-catalog-tools .field-button { width: 100%; }
+}
 .field-stack { display: grid; align-content: start; gap: 18px; }
 .field-button, .field-icon {
   display: inline-flex;

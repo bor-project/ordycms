@@ -15,7 +15,7 @@ import '../fields/settings.css'
 import './builder.css'
 
 function Usages({ kind, id, back }: { kind: BlueprintKind; id: string; back: string }) {
-  const parents: BlueprintKind[] = kind === 'widget' ? ['page', 'site'] : ['site']
+  const parents: BlueprintKind[] = kind === 'widget' ? ['widget', 'page', 'site'] : ['site']
   const catalogs = useQueries({ queries: parents.map(blueprintCatalog) })
   const failed = catalogs.find(query => query.isError)
   if (failed) return <p role="alert">{contentErrorMessage(failed.error)} <button type="button" onClick={() => failed.refetch()}>Повторить</button></p>
@@ -24,7 +24,7 @@ function Usages({ kind, id, back }: { kind: BlueprintKind; id: string; back: str
     const parent = parents[i]
     const path = typeAddress(parent, { [parent]: row.publicId, version, focus: id, back })
     return <Link key={path} to={path} className="field-row field-type">
-      <strong>{name}</strong><span>{parent === 'site' ? 'Тип сайта' : 'Страница'}</span><span>v{version}</span><ChevronRightIcon />
+      <strong>{name}</strong><span>{parent === 'site' ? 'Тип сайта' : parent === 'widget' ? 'Виджет' : 'Страница'}</span><span>v{version}</span><ChevronRightIcon />
     </Link>
   }))
   return links.length ? <div className="field-table">{links}</div> : <p>Пока не используется</p>
@@ -62,16 +62,17 @@ export default function BuilderPage({ kind }: { kind: BlueprintKind }) {
   if (!editing) return <TypeCatalog kind={kind} rows={catalog.data} />
   if (!types.data || (id && (!row || !basis.data))) return <p role="status">Загрузка…</p>
 
+  const widgetCatalog = kind === 'widget' ? catalog.data : widgets.data ?? []
   const tabs = [['composition', 'Состав']]
   if (kind === 'widget') tabs.push(['preview', 'Проверка'])
   return <VersionEditor key={[kind, id, version].join(':')} kind={kind} row={row} version={version}
     basis={basis.data ?? newBlueprint(kind)} tabs={tabs}
     validate={draft => blueprintIssue(draft, catalog.data, id, types.data)}
     persist={(draft, expected) => saveBlueprint(toBlueprint(draft, types.data), id, version, expected)}
-    composition={({ draft, change, address, focus, actions }) => <Composition key={focus} draft={draft} change={change}
+    composition={({ draft, change, address, focus, actions }) => <Composition key={focus} id={id} draft={draft} change={change}
       back={address} focus={focus} actions={actions} creating={creating}
-      types={types.data} pages={pages.data ?? []} widgets={widgets.data ?? []} />}
+      types={types.data} pages={pages.data ?? []} widgets={widgetCatalog} />}
     usages={kind !== 'site' ? address => <Usages id={id} kind={kind} back={address} /> : undefined}>
-    {({ draft }) => <WidgetPreview members={members(draft, version)} />}
+    {({ draft }) => <WidgetPreview blueprint={draft} members={members(draft, version)} />}
   </VersionEditor>
 }
