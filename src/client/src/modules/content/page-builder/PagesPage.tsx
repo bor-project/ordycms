@@ -1,6 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
 import { contentErrorMessage } from '../api.ts'
+import { ChevronRightIcon } from '../../../ui/icons.tsx'
+import { typeAddress } from '../components/type-directory.ts'
+import { siteCatalog } from '../site-builder/api.ts'
+import { sitePlacements } from '../site-builder/model.ts'
 import { FieldReferenceLinks } from '../components/FieldReferenceLinks.tsx'
 import { TypeCatalog } from '../components/TypeCatalog.tsx'
 import { VersionEditor } from '../components/VersionEditor.tsx'
@@ -21,12 +25,23 @@ const tabs = [['widgets', 'Состав'], ['preview', 'Проверка']]
 
 function PageUsages({ row, back }: { row: PageSummary; back: string }) {
   const fields = useQuery(fieldCatalog)
-  if (fields.isPending) return <p role="status">Загрузка…</p>
-  if (fields.isError) return <p role="alert">{contentErrorMessage(fields.error)} <button type="button" onClick={() => fields.refetch()}>Повторить</button></p>
-  const links = fieldReferences(row, fields.data)
-  if (!links.length) return <p>Страница пока нигде не используется</p>
-  return <div className="field-table">
-    <FieldReferenceLinks links={links} title="Страница" back={back} />
+  const sites = useQuery(siteCatalog)
+  if (fields.isPending || sites.isPending) return <p role="status">Загрузка…</p>
+  const links = fieldReferences(row, fields.data ?? [])
+  const placements = sitePlacements(sites.data ?? [], row.publicId)
+  const failed = fields.isError ? fields : sites.isError ? sites : null
+  if (!failed && !links.length && !placements.length) return <p>Страница пока нигде не используется</p>
+  return <div className="field-stack">
+    {failed && <p role="alert">{contentErrorMessage(failed.error)} <button type="button" onClick={() => failed.refetch()}>Повторить</button></p>}
+    {!!(links.length || placements.length) && <div className="field-table">
+      {placements.map(({ name, site, version, node, path }) =>
+        <Link key={site + '@' + version + ':' + node.code} className="field-row field-use"
+          to={typeAddress('site', { site, version, focus: node.code, back })}>
+          <span>Типы сайтов</span><strong>{name} <small>v{version}</small></strong>
+          <span>{node.label} <small>{path}</small></span><span>Страница v{node.version}</span><ChevronRightIcon />
+        </Link>)}
+      <FieldReferenceLinks links={links} title="Страница" back={back} />
+    </div>}
   </div>
 }
 

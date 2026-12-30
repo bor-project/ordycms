@@ -8,7 +8,33 @@ public sealed record Designer(
     IReadOnlyList<BlockType> Blocks,
     IReadOnlyList<AreaType> Areas,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WidgetDefinition? Widget = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PageDefinition? Page = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PageDefinition? Page = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SiteDefinition? Site = null);
+
+internal interface ISchemaPlacement
+{
+    string Code { get; }
+    string Label { get; }
+    Guid PublicId { get; }
+    string Version { get; }
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SiteDefinition(
+    string Code,
+    string Name,
+    IReadOnlyList<SiteNode> Nodes);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SiteNode(
+    string Code,
+    string Label,
+    Guid PublicId,
+    string Version,
+    string? Parent,
+    string Slug,
+    string? TypeCode = null,
+    IReadOnlyList<PageSlot>? Slots = null) : ISchemaPlacement;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record PageDefinition(
@@ -24,7 +50,7 @@ public sealed record PageSlot(
     string Version,
     int Width,
     string? TypeCode = null,
-    IReadOnlyList<WidgetCondition>? Conditions = null);
+    IReadOnlyList<WidgetCondition>? Conditions = null) : ISchemaPlacement;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record WidgetDefinition(

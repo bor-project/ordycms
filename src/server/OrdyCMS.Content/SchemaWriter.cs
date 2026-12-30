@@ -8,7 +8,7 @@ using OrdyCMS.Data.Entity;
 
 namespace OrdyCMS.Content;
 
-internal sealed class SchemaWriter : ISchemaWriter, IPageWriter
+internal sealed class SchemaWriter : ISchemaWriter, IPageWriter, ISiteWriter
 {
     private readonly IDbContextFactory<ContentDbContext> _factory;
     private readonly ContentOptions _options;
@@ -36,6 +36,10 @@ internal sealed class SchemaWriter : ISchemaWriter, IPageWriter
         {
             throw new ContentRequestException(ContentError.InvalidRequest, "Создавайте страницы в конструкторе страниц.");
         }
+        if (request.Designer?.Site is not null || request.Code.StartsWith(SiteSchema.Prefix, StringComparison.Ordinal))
+        {
+            throw new ContentRequestException(ContentError.InvalidRequest, "Создавайте типы сайтов в конструкторе сайтов.");
+        }
         WidgetSchema.ValidateCreation(request.Code, request.Designer?.Widget);
 
         await using var database = await _factory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
@@ -60,6 +64,10 @@ internal sealed class SchemaWriter : ISchemaWriter, IPageWriter
         {
             throw new ContentRequestException(ContentError.InvalidRequest, "Редактируйте страницы в конструкторе страниц.");
         }
+        if (original?.Site is not null || request.Designer?.Site is not null)
+        {
+            throw new ContentRequestException(ContentError.InvalidRequest, "Редактируйте типы сайтов в конструкторе сайтов.");
+        }
         WidgetSchema.ValidateRevision(original?.Widget, request.Designer?.Widget);
         return await StoreAsync(database, version, basis, request.Types, request.Designer, cancellationToken)
             .ConfigureAwait(false);
@@ -70,7 +78,7 @@ internal sealed class SchemaWriter : ISchemaWriter, IPageWriter
         Require(page is not null, "Укажите страницу.");
         await using var database = await _factory.CreateDbContextAsync(token).ConfigureAwait(false);
         await using var transaction = await database.Database.BeginTransactionAsync(token).ConfigureAwait(false);
-        var request = await PageSchema.CompileAsync(database, page, null, token).ConfigureAwait(false);
+        var request = await PageSchema.CompileAsync(database, page, null, _options, token).ConfigureAwait(false);
         var version = FirstVersion(request.Code);
         return await StoreAsync(database, version, null, request.Types, request.Designer, token).ConfigureAwait(false);
     }
@@ -87,7 +95,33 @@ internal sealed class SchemaWriter : ISchemaWriter, IPageWriter
             .ConfigureAwait(false);
         var original = basis.Designer?.Page;
         Require(original is not null, "Выберите самостоятельную страницу.");
-        var schema = await PageSchema.CompileAsync(database, request.Page, original, token).ConfigureAwait(false);
+        var schema = await PageSchema.CompileAsync(database, request.Page, original, _options, token).ConfigureAwait(false);
+        return await StoreAsync(database, version, basis, schema.Types, schema.Designer, token).ConfigureAwait(false);
+    }
+
+    public async Task<ModelSchemaDto> CreateSiteAsync(SiteDefinition site, CancellationToken token)
+    {
+        Require(site is not null, "Укажите тип сайта.");
+        await using var database = await _factory.CreateDbContextAsync(token).ConfigureAwait(false);
+        await using var transaction = await database.Database.BeginTransactionAsync(token).ConfigureAwait(false);
+        var request = await SiteSchema.CompileAsync(database, site, null, _options, token).ConfigureAwait(false);
+        var version = FirstVersion(request.Code);
+        return await StoreAsync(database, version, null, request.Types, request.Designer, token).ConfigureAwait(false);
+    }
+
+    public async Task<ModelSchemaDto> ReviseSiteAsync(
+        Guid publicId,
+        CreateSiteVersionRequest request,
+        CancellationToken token)
+    {
+        Require(request?.Site is not null, "Укажите версию типа сайта.");
+        await using var database = await _factory.CreateDbContextAsync(token).ConfigureAwait(false);
+        await using var transaction = await database.Database.BeginTransactionAsync(token).ConfigureAwait(false);
+        var (version, basis) = await LoadBasisAsync(database, publicId, request.BaseVersion, request.ExpectedLatestVersion, token)
+            .ConfigureAwait(false);
+        var original = basis.Designer?.Site;
+        Require(original is not null, "Выберите тип сайта.");
+        var schema = await SiteSchema.CompileAsync(database, request.Site, original, _options, token).ConfigureAwait(false);
         return await StoreAsync(database, version, basis, schema.Types, schema.Designer, token).ConfigureAwait(false);
     }
 

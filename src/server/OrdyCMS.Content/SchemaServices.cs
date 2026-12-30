@@ -25,6 +25,8 @@ public static class SchemaModuleExtensions
         services.AddScoped<ISchemaWriter>(provider => provider.GetRequiredService<SchemaWriter>());
         services.AddScoped<IPageWriter>(provider => provider.GetRequiredService<SchemaWriter>());
         services.AddScoped<IPageReader, PageReader>();
+        services.AddScoped<ISiteWriter>(provider => provider.GetRequiredService<SchemaWriter>());
+        services.AddScoped<ISiteReader, SiteReader>();
         services.AddScoped<IWidgetReader, WidgetReader>();
         services.AddScoped<IFieldReader, FieldReader>();
         services.AddScoped<IFieldWriter, FieldWriter>();

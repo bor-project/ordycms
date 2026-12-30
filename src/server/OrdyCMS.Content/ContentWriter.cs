@@ -102,6 +102,10 @@ internal sealed class ContentWriter : IContentWriter
             .Where(revision => revision.ContentItemId == itemId && revision.Version == version)
             .Select(revision => (long?)revision.Id).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
             ?? throw new ContentRequestException(ContentError.NotFound, "The content version does not exist.");
+        if (targetId.HasValue)
+        {
+            await SiteValues.RequireAvailableAsync(database, itemId, targetId.Value, cancellationToken).ConfigureAwait(false);
+        }
         var activation = new ContentActivation { ContentItemId = itemId, ContentRevisionId = targetId };
         database.ContentActivations.Add(activation);
         await database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

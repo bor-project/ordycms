@@ -269,7 +269,7 @@ internal static partial class FieldDefinitionValidator
                 throw Invalid("Выберите существующую версию виджета или страницы.");
             }
             var item = (versionId, type.Code);
-            if (items.Contains(item) || designer.Page is not null && designer.Page.Code != type.Code)
+            if (designer.Site is not null || items.Contains(item) || designer.Page is not null && designer.Page.Code != type.Code)
             {
                 throw Invalid("Выберите схему виджета или страницы.");
             }

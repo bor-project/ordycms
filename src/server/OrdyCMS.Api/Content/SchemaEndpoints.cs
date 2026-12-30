@@ -29,6 +29,37 @@ public static class SchemaEndpoints
             var location = Location(schema);
             return Results.Created(location, schema);
         });
+        group.MapGet("/sites", async (ISiteReader reader, CancellationToken token) =>
+        {
+            var sites = await reader.ListAsync(token).ConfigureAwait(false);
+            return Results.Ok(sites);
+        });
+        group.MapPost("/sites", async (SiteDefinition site, ISiteWriter writer, CancellationToken token) =>
+        {
+            var schema = await writer.CreateSiteAsync(site, token).ConfigureAwait(false);
+            var location = Location(schema);
+            return Results.Created(location, schema);
+        });
+        group.MapPost("/sites/{publicId:guid}/versions", async (
+            Guid publicId,
+            CreateSiteVersionRequest request,
+            ISiteWriter writer,
+            CancellationToken token) =>
+        {
+            var schema = await writer.ReviseSiteAsync(publicId, request, token).ConfigureAwait(false);
+            var location = Location(schema);
+            return Results.Created(location, schema);
+        });
+        group.MapGet("/sites/{publicId:guid}/instances", async (Guid publicId, ISiteReader reader, CancellationToken token) =>
+        {
+            var instances = await reader.InstancesAsync(publicId, token).ConfigureAwait(false);
+            return Results.Ok(instances);
+        });
+        group.MapGet("/sites/published", async (string domain, ISiteReader reader, CancellationToken token) =>
+        {
+            var revision = await reader.PublishedAsync(domain, token).ConfigureAwait(false);
+            return Results.Ok(revision);
+        });
         group.MapGet("/widgets", async (IWidgetReader reader, CancellationToken token) =>
         {
             var widgets = await reader.ListAsync(token).ConfigureAwait(false);

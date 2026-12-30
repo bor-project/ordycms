@@ -1,0 +1,58 @@
+.content-site {
+  container: site-instance / inline-size;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.content-site-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.content-site-details label { display: block; margin-bottom: 6px; }
+
+.content-site-pages {
+  display: grid;
+  grid-template-columns: minmax(175px, 22%) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+  padding-top: 20px;
+}
+
+.content-site-pages h3 { font-size: 15px; font-weight: 600; }
+.content-site-pages small { color: #64746b; font-size: 12px; font-weight: 450; margin-left: 4px; }
+.content-site-pages code { display: block; font-size: 12px; color: #617669; }
+.content-site-page > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 5px 12px; margin-bottom: 12px; }
+
+.content-site-nav { position: sticky; top: 100px; }
+.content-site-nav ol { display: grid; gap: 3px; margin-top: 12px; list-style: none; max-height: 55dvh; overflow-y: auto; }
+.content-site-nav button {
+  display: flex;
+  width: 100%;
+  gap: 6px;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  border-radius: 6px;
+  padding: 8px 9px;
+}
+
+.content-site-nav button:focus-visible { outline-offset: -2px; }
+.content-site-nav button:hover { background: #f3f7f3; }
+.content-site-nav button[aria-current] { color: var(--color-accent); font-weight: 600; background: var(--color-accent-soft); }
+.content-site-nav code { margin-top: 3px; font-size: 11px; font-weight: 400; }
+.content-site-errors { background: #f8eae6; color: #972b20; font-size: 11px; padding: 2px 6px; border-radius: 6px; flex: none; }
+
+@container site-instance (max-width: 860px) {
+  .content-site-pages { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .content-site-nav { position: static; }
+  .content-site-nav ol { max-height: 180px; }
+  .content-site-nav button > span:first-child { display: flex; flex-wrap: wrap; gap: 3px 12px; align-items: baseline; }
+}
+
+@container site-instance (max-width: 480px) {
+  .content-site-details { grid-template-columns: minmax(0, 1fr); }
+}

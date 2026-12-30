@@ -101,7 +101,9 @@ internal sealed class FieldReader : IFieldReader
         bool includeLatest,
         CancellationToken token)
     {
+        var sites = SiteReader.Models(database).Select(site => site.Id);
         var rows = await FieldStore.SchemaVersions(database)
+            .Where(item => !sites.Contains(item.ModelDefinitionId))
             .Where(item => item.ModelDesign != null)
             .Where(item => item.Id == item.ModelDefinition.ModelActivations.OrderByDescending(entry => entry.Sequence)
                     .Select(entry => entry.ModelVersionId).FirstOrDefault()

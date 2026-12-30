@@ -32,8 +32,8 @@ export interface BlockDraft {
 export function rootChoices(schema: ModelSchemaDto) {
   const designer = schema.designer
   if (!designer) return schema.types.map(type => ({ id: type.id, label: type.code }))
-  const page = designer.page
-  if (page) return [{ id: typeByCode(schema, page.code).id, label: page.name }]
+  const root = designer.site ?? designer.page
+  if (root) return [{ id: typeByCode(schema, root.code).id, label: root.name }]
   return designer.types.filter(type => type.role === 'document' || type.code === designer.widget?.code).map(type => ({
     id: typeByCode(schema, type.code).id, label: type.label,
   }))
@@ -90,7 +90,7 @@ export function formTabs(schema: ModelSchemaDto, typeId: string): FormTab[] {
 
 export function createMaterialDraft(schema: ModelSchemaDto, choice: string) {
   const designer = schema.designer
-  const root = designer?.page ?? designer?.widget
+  const root = designer?.site ?? designer?.page ?? designer?.widget
   const area = !root && choice.startsWith('area:') ? choice.slice(5) : undefined
   const code = root?.code ?? (area ? sharedRoot : undefined)
   const typeId = code ? typeByCode(schema, code).id : choice

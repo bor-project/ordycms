@@ -11,8 +11,10 @@ import { CatalogList } from './CatalogList.tsx'
 import { PropertyExtension } from './ExtensionViews.tsx'
 import type { FormField } from '../designer-contracts.ts'
 import { formTabs } from '../layout/model.ts'
-import { pageSlotAt, widgetFieldStates } from '../widgets/runtime.ts'
+import { SiteFields } from './SiteFields.tsx'
+import { pageSlotAt, pageSlots, widgetFieldStates } from '../widgets/runtime.ts'
 import './content-editor.css'
+import './site-fields.css'
 
 interface FormOptions {
   tab?: number
@@ -233,11 +235,20 @@ function ObjectField(props: ContainerProps & { node: ObjectDraft }) {
   }
 
   const error = actionError && <p className="content-field-error" role="alert">{actionError}</p>
-  const page = schema.designer?.page
-  if (page && !path.length && type?.code === page.code) {
+  const site = schema.designer?.site
+  if (site && !path.length && type?.code === site.code) {
+    return <>
+      <SiteFields key={props.sessionKey} site={site} value={node} issues={props.issues} disabled={disabled}
+        change={changeProperty} renderPage={field} />
+      {error}
+      <FieldErrors issues={props.ownIssues} />
+    </>
+  }
+  const slots = pageSlots(schema, type, path)
+  if (slots) {
     return <div className="content-page-instance">
       <div className="content-page-grid">
-        {page.slots.map(slot => <div key={slot.code} className="content-page-slot" style={{ gridColumnEnd: 'span ' + slot.width }}>
+        {slots.map(slot => <div key={slot.code} className="content-page-slot" style={{ gridColumnEnd: 'span ' + slot.width }}>
           {field(slot)}
         </div>)}
       </div>

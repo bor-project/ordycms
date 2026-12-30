@@ -115,6 +115,7 @@ export function VersionEditor<T extends NamedDraft>({ kind, row, version, basis,
 
   return <section className="fields widgets">
     <div className="field-actions">
+      {back?.startsWith('/site-types?') && <Link className="field-link" to={back}>‹ К типу сайта</Link>}
       {back?.startsWith('/fields?') && <Link className="field-link" to={back}>‹ Где используется</Link>}
       {back?.startsWith('/widgets?') && <Link className="field-link" to={back}>‹ К виджету</Link>}
       {back?.startsWith('/pages?') && <Link className="field-link" to={back}>‹ К странице</Link>}
@@ -123,6 +124,8 @@ export function VersionEditor<T extends NamedDraft>({ kind, row, version, basis,
     <div className="field-line">
       <h1>{row ? basis.name : labels.heading}</h1>
       {row && <div className="field-actions">
+        {kind === 'site' && version === row.activeVersion && !dirty && !busy &&
+          <Link className="field-link" to={'/content?' + new URLSearchParams({ new: 'site', site: id })}>Создать сайт</Link>}
         <span>v{version}{version === row.activeVersion && ' (опубликована)'}</span>
         <PublishButton version={version} publishedVersion={row.activeVersion} className="field-button" disabled={busy}
           dirty={dirty} onChange={value => { setNotice(''); publish.mutate(value) }} />

@@ -6,7 +6,9 @@ internal sealed partial class DesignerScenarios
 {
     private const string Pages = Api + "/pages";
 
-    public async Task RunPageCatalogAsync()
+    public sealed record PageFixture(ModelSchemaDto Published, string Alternate, string Flag, string Email);
+
+    public async Task<PageFixture> RunPageCatalogAsync()
     {
         var run = Guid.NewGuid();
         var code = $"page_{run:N}";
@@ -145,6 +147,7 @@ internal sealed partial class DesignerScenarios
         await SendAsync<ActivationDto>(activations, restore, OK).ConfigureAwait(false);
         Console.WriteLine("PASS: immutable page layouts, type reuse, distinct widget versions and reversible publication.");
         await CheckPageInstancesAsync(original, third, enabled.Code, email.Code).ConfigureAwait(false);
+        return new PageFixture(original, third.Version, enabled.Code, email.Code);
     }
 
     private async Task<PageSummary> LookupPageAsync(Guid id)

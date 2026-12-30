@@ -35,7 +35,7 @@ builder.Services.AddContentModule(options =>
     options.MaxSchemaEnumValues = 128;
     options.MaxSchemaElements = 512;
     options.MaxSchemaPatternLength = 64;
-    options.MaxTextLength = 128;
+    options.MaxTextLength = 254;
     options.MaxBinaryBytes = 64;
 });
 await using var app = builder.Build();
@@ -152,7 +152,8 @@ try
     await FieldDefinitionScenarios.RunAsync(client, token).ConfigureAwait(false);
     await designer.RunWidgetCatalogAsync().ConfigureAwait(false);
     await designer.RunWidgetConditionsAsync().ConfigureAwait(false);
-    await designer.RunPageCatalogAsync().ConfigureAwait(false);
+    var pages = await designer.RunPageCatalogAsync().ConfigureAwait(false);
+    await designer.RunSiteCatalogAsync(pages).ConfigureAwait(false);
     await designer.RunFieldsAsync().ConfigureAwait(false);
     await VerifySemanticReuseAsync(client, token).ConfigureAwait(false);
     await VerifyPerformanceAsync(client, token).ConfigureAwait(false);
@@ -215,7 +216,7 @@ static async Task VerifyRejectedAsync(HttpClient client, string connection, stri
         Enumerable.Range(0, 65).Select(index => new SchemaTypeInput("type_" + index, "text")).ToArray(),
         [new("object", "object", Properties: Enumerable.Range(0, 129).Select(index => new SchemaPropertyInput("prop_" + index, "object")).ToArray())],
         [new("text", "text", Enumeration: Enumerable.Range(0, 129).Select(index => Json(index.ToString(CultureInfo.InvariantCulture))).ToArray())],
-        [new("text", "text", Enumeration: [Json(new string('a', 129))])]
+        [new("text", "text", Enumeration: [Json(new string('a', 255))])]
     ];
     foreach (var candidate in invalid)
     {

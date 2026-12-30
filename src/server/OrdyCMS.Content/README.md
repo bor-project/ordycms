@@ -191,3 +191,13 @@ Use `GET /api/content/pages` for the latest and published page summaries. Create
 Use `POST /api/content/pages/{publicId}/versions` with `baseVersion`, `expectedLatestVersion` and `page`. New or replaced placements require a published widget version. The server derives nested types and conditions from those versions. Reordering placements preserves unchanged types. Existing model read and activation endpoints serve page versions and publication history.
 
 Read the order and dimensions from `designer.page.slots`. Each slot code is a required object property of the document. Its value is validated against the pinned widget and its own conditional fields. Renderers can choose their own layout for each device.
+
+## Site types and published sites
+
+Use `GET /api/content/sites` to list versioned site types. Create a draft with `POST /api/content/sites` using `code`, `name` and an ordered `nodes` array. Each node has a unique `code`, a `label`, the page type's `publicId`, its exact `version` as a string, a `parent` code and a `slug`. The home page has a null parent and an empty slug. Use lowercase letters, digits and single hyphens between words for child slugs. Sibling slugs must be unique. A tree supports 1 to 64 nodes and up to 12 levels including the home page.
+
+Send `baseVersion`, `expectedLatestVersion` and `site` to `POST /api/content/sites/{publicId}/versions`. The model version and activation endpoints serve site types. New placements pin published pages. Their widget versions remain those selected by the page author. Use `designer.site.nodes` for hierarchy, sibling order and projected widget placements.
+
+Each site instance is a content item. The document contains text properties `site_name` and `domain` and one required page object per node code. Page objects are direct properties even for deep paths. A route change does not require nesting all descendant content again. Use the existing item revision and activation endpoints to save and publish the instance. Publishing a domain claimed by another site returns HTTP 409.
+
+`GET /api/content/sites/{publicId}/instances` lists the latest instance headers for a site type. `GET /api/content/sites/published?domain=example.org` resolves the published content revision independently of later drafts. Use its model version ID, root value ID and content public ID to read the schema and values. An unpublished domain returns HTTP 404.

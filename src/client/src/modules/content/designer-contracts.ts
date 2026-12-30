@@ -1,6 +1,7 @@
 import type { ContentValueInput, Id, ScalarKind } from './contracts.ts'
 
 export interface Designer {
+  site?: import('./site-builder/contracts.ts').SiteDefinition | null
   page?: import('./page-builder/contracts.ts').PageDefinition | null
   widget?: import('./widgets/contracts.ts').WidgetDefinition | null
   types: FormType[]

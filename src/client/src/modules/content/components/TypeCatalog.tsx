@@ -18,7 +18,7 @@ export function TypeCatalog<T extends VersionSummary>({ kind, rows, count }: Cat
   const [params, setParams] = useSearchParams()
   const query = params.get('q') ?? ''
   const [limit, setLimit] = useState(50)
-  const types = useQuery(typeTargets)
+  const types = useQuery({ ...typeTargets, enabled: kind !== 'site' })
   const entries = rows.filter(row => matches([row.name, row.code, row.activeName].join(' '), query))
   const ids = new Set(rows.map(row => row.publicId))
   const embedded = types.data?.filter(t => t.level === labels.level && !ids.has(t.id.split('@')[0])
@@ -34,7 +34,7 @@ export function TypeCatalog<T extends VersionSummary>({ kind, rows, count }: Cat
       setLimit(50)
       setParams(q ? { q } : {}, { replace: true })
     }} />
-    {types.isError && <p role="alert">Не удалось загрузить типы из схем. <button type="button" onClick={() => types.refetch()}>Повторить</button></p>}
+    {kind !== 'site' && types.isError && <p role="alert">Не удалось загрузить типы из схем. <button type="button" onClick={() => types.refetch()}>Повторить</button></p>}
     {!total && (types.isLoading ? <p role="status">Загрузка…</p>
       : <p>{query ? 'Ничего не найдено' : labels.empty}</p>)}
     {!!total && <div className="field-table">

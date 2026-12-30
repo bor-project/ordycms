@@ -7,9 +7,18 @@ function selectedValues(node: DraftNode): string[] {
   return []
 }
 
+export function pageSlots(schema: ModelSchemaDto, type: TypeSchemaDto | undefined, path: readonly string[]) {
+  if (!type) return
+  const { page, site } = schema.designer ?? {}
+  if (!path.length && page?.code === type.code) return page.slots
+  if (path.length === 1) return site?.nodes.find(node => node.code === path[0] && node.typeCode === type.code)?.slots
+}
+
 export function pageSlotAt(schema: ModelSchemaDto, type: TypeSchemaDto | undefined, path: readonly string[]) {
-  if (!type || path.length !== 1) return
-  return schema.designer?.page?.slots.find(slot => slot.code === path[0] && slot.typeCode === type.code)
+  if (!type || !path.length || path.length > 2) return
+  const { page, site } = schema.designer ?? {}
+  const slots = path.length === 1 ? page?.slots : site?.nodes.find(node => node.code === path[0])?.slots
+  return slots?.find(slot => slot.code === path.at(-1) && slot.typeCode === type.code)
 }
 
 export function widgetFieldStates(schema: ModelSchemaDto, type: TypeSchemaDto | undefined, node: ObjectDraft, path: readonly string[] = []) {

@@ -14,19 +14,22 @@ internal static class WidgetConditionValues
         IReadOnlyDictionary<FieldReference, FieldDefinition> definitions,
         CancellationToken token)
     {
-        var scopes = new Dictionary<string, Scope>();
+        var scopes = new Dictionary<(string Page, string Slot), Scope>();
+        var types = new Dictionary<string, RuleSet>();
         if (designer.Widget is { Conditions.Count: > 0 } widget)
         {
-            AddScope("", null, widget.Code, widget.Conditions);
+            var key = ("", "");
+            AddScope(key, null, widget.Code, widget.Conditions);
         }
         else if (designer.Page is { } page)
         {
-            foreach (var slot in page.Slots)
+            AddPage("", null, page.Slots);
+        }
+        else if (designer.Site is { } site)
+        {
+            foreach (var node in site.Nodes)
             {
-                if (slot.Conditions is { Count: > 0 })
-                {
-                    AddScope(slot.Code, slot.Label, slot.TypeCode!, slot.Conditions);
-                }
+                AddPage(node.Code, node.Label, node.Slots!);
             }
         }
         if (scopes.Count == 0)
@@ -34,20 +37,26 @@ internal static class WidgetConditionValues
             return [];
         }
 
-        var conditions = scopes.Values.SelectMany(scope => scope.Conditions).ToArray();
+        var conditions = types.Values.SelectMany(type => type.Conditions).ToArray();
         var sources = conditions.Select(rule => rule.Source).ToHashSet();
         var targets = conditions.Select(rule => rule.Field);
         var relevant = sources.Union(targets).ToArray();
-        var slots = scopes.Keys.ToArray();
+        var slots = scopes.Keys.Select(key => key.Slot).Distinct().ToArray();
+        var pages = scopes.Keys.Select(key => key.Page).Distinct().ToArray();
         var roots = database.ContentRoots.AsNoTracking().Where(root => root.ContentRevisionId == revisionId);
-        var owners = designer.Page is null
-            ? roots.Select(root => new { Slot = "", Value = root.RootValue })
-            : roots.SelectMany(root => root.RootValue.ObjectMemberObjectValues)
-                .Where(member => slots.Contains(member.PropertyDefinition.Code))
-                .Select(member => new { Slot = member.PropertyDefinition.Code, Value = member.MemberValue });
+        var members = roots.SelectMany(root => root.RootValue.ObjectMemberObjectValues);
+        var owners = designer.Site is not null
+            ? members.Where(node => pages.Contains(node.PropertyDefinition.Code) && node.MemberValue.ContentRevisionId == revisionId)
+                .SelectMany(node => node.MemberValue.ObjectMemberObjectValues.Where(slot => slots.Contains(slot.PropertyDefinition.Code)),
+                    (node, slot) => new { Page = node.PropertyDefinition.Code, Slot = slot.PropertyDefinition.Code, Value = slot.MemberValue })
+            : designer.Page is not null
+                ? members.Where(member => slots.Contains(member.PropertyDefinition.Code))
+                    .Select(member => new { Page = "", Slot = member.PropertyDefinition.Code, Value = member.MemberValue })
+                : roots.Select(root => new { Page = "", Slot = "", Value = root.RootValue });
         var occurrences = await owners.Where(owner => owner.Value.ContentRevisionId == revisionId)
             .Select(owner => new
             {
+                owner.Page,
                 owner.Slot,
                 owner.Value.Id,
                 Members = owner.Value.ObjectMemberObjectValues
@@ -80,22 +89,44 @@ internal static class WidgetConditionValues
         var hidden = new HashSet<(long, string)>();
         foreach (var owner in occurrences)
         {
-            var scope = scopes[owner.Slot];
+            var key = (owner.Page, owner.Slot);
+            if (!scopes.TryGetValue(key, out var scope))
+            {
+                continue;
+            }
             var values = owner.Members.ToDictionary(member => member.Code);
             Validate(owner.Id, scope, values, options, hidden);
         }
         return hidden;
 
+        void AddPage(string node, string? label, IReadOnlyList<PageSlot> placements)
+        {
+            foreach (var slot in placements)
+            {
+                if (slot.Conditions is { Count: > 0 })
+                {
+                    var path = label is null ? slot.Label : $"{label} / {slot.Label}";
+                    var key = (node, slot.Code);
+                    AddScope(key, path, slot.TypeCode!, slot.Conditions);
+                }
+            }
+        }
+
         void AddScope(
-            string slot,
+            (string, string) key,
             string? label,
             string type,
             IReadOnlyList<WidgetCondition> rules)
         {
-            var members = FieldBindings.References(forms[type]);
-            var fields = members.ToDictionary(field => field.Code, field => definitions[field.FieldRef!]);
-            var scope = new Scope(label, rules, fields);
-            scopes.Add(slot, scope);
+            if (!types.TryGetValue(type, out var ruleSet))
+            {
+                var references = FieldBindings.References(forms[type]);
+                var fields = references.ToDictionary(field => field.Code, field => definitions[field.FieldRef!]);
+                ruleSet = new RuleSet(rules, fields);
+                types.Add(type, ruleSet);
+            }
+            var scope = new Scope(label, ruleSet);
+            scopes.Add(key, scope);
         }
     }
 
@@ -106,8 +137,8 @@ internal static class WidgetConditionValues
         HashSet<(long, string)> options,
         HashSet<(long, string)> hidden)
     {
-        var fields = scope.Fields;
-        var rules = scope.Conditions.ToLookup(rule => rule.Field);
+        var fields = scope.Rules.Fields;
+        var rules = scope.Rules.Conditions.ToLookup(rule => rule.Field);
         var visibility = new Dictionary<string, bool>();
         foreach (var group in rules)
         {
@@ -168,8 +199,9 @@ internal static class WidgetConditionValues
         }
     }
 
-    private sealed record Scope(
-        string? Label,
+    private sealed record Scope(string? Label, RuleSet Rules);
+
+    private sealed record RuleSet(
         IReadOnlyList<WidgetCondition> Conditions,
         IReadOnlyDictionary<string, FieldDefinition> Fields);
 

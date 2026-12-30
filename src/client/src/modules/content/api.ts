@@ -102,7 +102,11 @@ export function isContentConflict(error: unknown): boolean {
 
 export function contentErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
-    if (error.response?.status === 409) return 'Версии изменились на сервере. Проверьте последнюю версию и повторите действие.'
+    if (error.response?.status === 409) {
+      const title = error.response.data?.title
+      if (typeof title === 'string' && /домен/i.test(title)) return title
+      return 'Версии изменились на сервере. Проверьте последнюю версию и повторите действие.'
+    }
     if (error.response?.status === 400) {
       const title = error.response.data?.title
       return typeof title === 'string' && /^[А-ЯЁ]/.test(title) ? title : 'Данные не соответствуют схеме. Проверьте значения полей и размещение блоков.'

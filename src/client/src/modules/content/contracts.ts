@@ -14,7 +14,7 @@ export interface TypeSchemaDto { id: Id; code: string; kind: ValueKind; properti
 export interface PropertySchemaDto { field?: FieldDefinition; id: Id; code: string; typeDefinitionId: Id; isRequired: boolean; constraints: ConstraintDto[] }
 export interface ConstraintDto { code: string; argument: LiteralDto }
 export interface LiteralDto { kind: ScalarKind; value: ScalarValue }
-export interface ContentItemDto { name?: string | null; sharedType?: string | null; id: Id; publicId: string; latestVersion: string | null; activeVersion: string | null; activeSequence: string }
+export interface ContentItemDto { siteName?: string | null; domain?: string | null; name?: string | null; sharedType?: string | null; id: Id; publicId: string; latestVersion: string | null; activeVersion: string | null; activeSequence: string }
 export interface ContentRevisionDto { id: Id; contentPublicId: string; version: string; modelVersionId: Id; typeDefinitionId: Id; rootValueId: Id; createdAt: string; layout?: LayoutDto | null }
 export interface ContentValueDto { id: Id; typeDefinitionId: Id; literal: LiteralDto | null; properties: ObjectMemberDto[]; items: ArrayItemDto[] }
 export interface ObjectMemberDto { propertyDefinitionId: Id; code: string; valueId: Id }

@@ -28,8 +28,9 @@ internal sealed class ContentReader : IContentReader
         await using var database = await _databaseFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         var widgets = WidgetReader.Models(database).Select(model => model.Id);
         var pages = PageReader.Models(database).Select(model => model.Id);
+        var sites = SiteReader.Models(database).Select(model => model.Id);
         var rows = await FieldStore.Schemas(database)
-            .Where(model => model.Id > cursor && !widgets.Contains(model.Id) && !pages.Contains(model.Id))
+            .Where(model => model.Id > cursor && !widgets.Contains(model.Id) && !pages.Contains(model.Id) && !sites.Contains(model.Id))
             .OrderBy(model => model.Id)
             .Take(limit + 1)
             .Select(model => new
@@ -227,7 +228,7 @@ internal sealed class ContentReader : IContentReader
         return ToItemDto(item);
     }
 
-    private static IQueryable<ItemRow> ItemRows(IQueryable<ContentItem> items) =>
+    internal static IQueryable<ItemRow> ItemRows(IQueryable<ContentItem> items) =>
         items.Select(item => new ItemRow
         {
             Id = item.Id,
@@ -236,6 +237,17 @@ internal sealed class ContentReader : IContentReader
                 .Select(revision => new Heading
                 {
                     Version = revision.Version,
+                    TypeVersion = revision.ModelVersion.Version,
+                    SiteName = revision.ModelVersion.ModelDefinition.Code.StartsWith(SiteSchema.Prefix)
+                        ? revision.ContentRoot!.RootValue.ObjectMemberObjectValues
+                            .Where(member => member.PropertyDefinition.Code == "site_name")
+                            .Select(member => member.MemberValue.LiteralValue!.LiteralText!.Value).FirstOrDefault()
+                        : null,
+                    Domain = revision.ModelVersion.ModelDefinition.Code.StartsWith(SiteSchema.Prefix)
+                        ? revision.ContentRoot!.RootValue.ObjectMemberObjectValues
+                            .Where(member => member.PropertyDefinition.Code == "domain")
+                            .Select(member => member.MemberValue.LiteralValue!.LiteralText!.Value).FirstOrDefault()
+                        : null,
                     SharedType = revision.RevisionLayout!.SharedType,
                     Name = revision.RevisionLayout.Name ?? revision.ContentRoot!.RootValue.ObjectMemberObjectValues
                         .Where(member => (member.PropertyDefinition.Code == "title" || member.PropertyDefinition.Code == "name")
@@ -259,17 +271,22 @@ internal sealed class ContentReader : IContentReader
         var sequence = ContentIdentifiers.Format(item.ActiveSequence);
         var name = item.Latest?.Name;
         var shared = item.Latest?.SharedType;
-        return new ContentItemDto(id, item.PublicId, version, active, sequence, name, shared);
+        var siteName = item.Latest?.SiteName;
+        var domain = item.Latest?.Domain;
+        return new ContentItemDto(id, item.PublicId, version, active, sequence, name, shared, siteName, domain);
     }
 
-    private sealed record Heading
+    internal sealed record Heading
     {
         public long Version { get; init; }
         public string? Name { get; init; }
         public string? SharedType { get; init; }
+        public string? SiteName { get; init; }
+        public string? Domain { get; init; }
+        public long TypeVersion { get; init; }
     }
 
-    private sealed record ItemRow
+    internal sealed record ItemRow
     {
         public long Id { get; init; }
         public Guid PublicId { get; init; }

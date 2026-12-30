@@ -3,6 +3,7 @@ import type {
   DraftNode, Id, LiteralDto, ModelSchemaDto, ScalarKind, ScalarValue, TypeSchemaDto,
 } from './contracts.ts'
 import type { FieldDefinition } from './fields/contracts.ts'
+import { sitePropertyIssue } from './components/site-metadata.ts'
 import { validateValue } from './fields/settings.ts'
 import { hasWidgetValue, widgetFieldStates } from './widgets/runtime.ts'
 import { compareExactNumbers, isExactMultiple, isInt64, isSupportedDecimal } from './numeric.ts'
@@ -280,6 +281,13 @@ export function validateDraft(draft: DraftNode, schema: ModelSchemaDto): DraftIs
       for (const [code, child] of Object.entries(node.properties)) {
         const property = definitions.get(code)
         if (!property) { add([...path, code], 'Свойство отсутствует в схеме.'); continue }
+        if (depth === 0 && schema.designer?.site?.code === type.code && child.kind === 'text') {
+          const message = sitePropertyIssue(code, String(child.value))
+          if (message) {
+            add([code], message)
+            continue
+          }
+        }
         const state = states?.get(code)
         const blank = state?.required && !hasWidgetValue(child)
         if (blank) add([...path, code], child.kind === 'array' ? 'Добавьте хотя бы один элемент.' : 'Заполните поле.')

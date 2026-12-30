@@ -36,3 +36,8 @@ public sealed record CreatePageVersionRequest(
     string BaseVersion,
     string ExpectedLatestVersion,
     PageDefinition Page);
+
+public sealed record CreateSiteVersionRequest(
+    string BaseVersion,
+    string ExpectedLatestVersion,
+    SiteDefinition Site);

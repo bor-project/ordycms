@@ -32,7 +32,9 @@ public sealed record ContentItemDto(
     string? ActiveVersion,
     string ActiveSequence,
     string? Name = null,
-    string? SharedType = null);
+    string? SharedType = null,
+    string? SiteName = null,
+    string? Domain = null);
 
 public sealed record ContentRevisionDto(
     string Id,

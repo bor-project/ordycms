@@ -15,20 +15,18 @@ internal static class FieldBindings
     {
         var definitions = await ResolveAsync(database, designer, token).ConfigureAwait(false);
         var optional = await WidgetSchema.ValidateAsync(database, designer, basis, types, definitions, token).ConfigureAwait(false);
-        var widget = designer.Widget is not null || designer.Page is not null;
+        var widget = designer.Widget is not null || designer.Page is not null || designer.Site is not null;
         var children = await FieldDefinitionValidator.ResolveListFieldsAsync(database, definitions.Values, token).ConfigureAwait(false);
         var optionalMembers = NestedLists(designer, definitions, children, types);
-        if (designer.Page is { } page)
+        var slots = designer.Page?.Slots ?? designer.Site?.Nodes.SelectMany(node => node.Slots!) ?? [];
+        foreach (var slot in slots.DistinctBy(item => item.TypeCode))
         {
-            foreach (var slot in page.Slots.DistinctBy(item => item.TypeCode))
+            foreach (var rule in slot.Conditions!)
             {
-                foreach (var rule in slot.Conditions!)
+                if (rule.Effect is "show" or "hide")
                 {
-                    if (rule.Effect is "show" or "hide")
-                    {
-                        var key = (slot.TypeCode!, rule.Field);
-                        optionalMembers.Add(key);
-                    }
+                    var key = (slot.TypeCode!, rule.Field);
+                    optionalMembers.Add(key);
                 }
             }
         }

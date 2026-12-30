@@ -4,7 +4,7 @@ import { PluginsIcon } from '../../ui/icons.tsx'
 export const corePlugin = definePlugin({
   id: 'ordycms.core',
   name: 'OrdyCMS',
-  version: '0.0.0.17',
+  version: '0.0.0.18',
   apiVersion: 1,
   routes: [
     {

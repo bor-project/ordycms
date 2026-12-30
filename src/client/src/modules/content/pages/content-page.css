@@ -1,5 +1,20 @@
 .content-workspace { display: grid; gap: 22px; }
 .content-heading, .content-detail-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.content-new-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.content-new-actions .content-action { min-width: 135px; }
+.content-workspace[data-site=true] .content-layout,
+.content-layout:has(.content-site) { grid-template-columns: minmax(0, 1fr); }
+.content-workspace[data-site=true] .content-inventory,
+.content-layout:has(.content-site) .content-inventory { display: none; }
+.content-detail-heading > div { min-width: 0; overflow-wrap: anywhere; }
+.content-site-domain { font-size: 13px; color: #64746b; }
+.content-creation-selectors.site-only { grid-template-columns: minmax(0, 2fr) minmax(140px, 1fr); }
+@media (max-width: 560px) {
+  .content-workspace > .content-heading { align-items: flex-start; flex-wrap: wrap; }
+  .content-new-actions { width: 100%; }
+  .content-new-actions .content-action { flex: 1; }
+  .content-creation-selectors.site-only { grid-template-columns: minmax(0, 1fr); }
+}
 .content-heading h1 { margin: 4px 0 0; font-size: 27px; font-weight: 650; letter-spacing: -.7px; }
 .content-eyebrow { color: #68766c; font-size: 11px; font-weight: 600; letter-spacing: .65px; text-transform: uppercase; }
 .content-layout { display: grid; grid-template-columns: 245px minmax(0, 1fr); gap: 22px; align-items: start; }
@@ -18,7 +33,7 @@
 .content-material-icon { width: 18px; height: 18px; color: #657e6d; flex-shrink: 0; }
 .content-material-copy { display: grid; min-width: 0; gap: 4px; flex: 1; }
 .content-material-copy strong { overflow: hidden; text-overflow: ellipsis; font-size: 11px; font-weight: 600; white-space: nowrap; }
-.content-material-copy > span { color: #68766c; font-size: 11px; }
+.content-material-copy > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #68766c; font-size: 11px; }
 .content-version-badge { border-radius: 5px; background: #dcebe1; color: #295b44; padding: 3px 5px; font-size: 10px; }
 .content-empty-label { margin: 15px 10px; color: #68766c; font-size: 12px; line-height: 1.6; }
 .content-detail { padding: 25px 26px 0; min-height: 500px; }
